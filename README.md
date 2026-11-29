@@ -19,32 +19,46 @@ RNG, level generation or the timer.
 
 - Windows 10 or 11.
 - The Bonerooms installed through Steam.
-- BepInEx 5.4.23.6 x64 - bundled with the release installer, no separate download needed.
+- BepInEx 5.4.23.6 x64 - installed automatically by the one-liner or bundled in the release zip.
+- Internet access for the one-liner; use the release zip for a fully offline install.
 - Building from source only: .NET SDK 8.0 or newer and the game's managed assemblies.
 
-## Install (installer, recommended)
+## Install (one line, recommended)
+
+```powershell
+irm https://raw.githubusercontent.com/sambukuper/BoneroomsSpeedrunMod/main/install.ps1 | iex
+```
+
+It finds the game, installs BepInEx only if it is missing, copies the mod, and verifies the
+installed DLL by SHA-256; the only thing it downloads is the release package.
+
+If the game is not in a default Steam location, pass the path to the game folder:
+
+```powershell
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/sambukuper/BoneroomsSpeedrunMod/main/install.ps1"))) -GamePath "D:\SteamLibrary\steamapps\common\The Bonerooms"
+```
+
+Neither form needs administrator rights unless the game folder itself is read-only for your user
+(for example a locked-down `Program Files` install). The installer never touches game files.
+
+## Install (from the release zip, offline)
 
 1. Download `BoneroomsSpeedrunMod-v0.1.0.zip` from the [Releases](../../releases) page.
-2. Extract it anywhere (for example your Desktop).
+2. Extract it anywhere (for example your Desktop). It contains the mod DLL and BepInEx 5.4.23.6,
+   so no download is needed.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install.ps1
    ```
 
-   The installer finds the game in the default Steam location or in the other Steam libraries,
-   installs BepInEx only if it is missing, and copies the mod DLL. Pass `-GamePath` if the game
-   lives somewhere else:
+   Pass `-GamePath` if the game lives somewhere else:
 
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\install.ps1 -GamePath "D:\SteamLibrary\steamapps\common\The Bonerooms"
    ```
 
 4. Launch the game.
-
-The installer never downloads, copies or changes game files, and it does not need administrator
-rights unless the game folder itself is read-only for your user (for example a locked-down
-`Program Files` install).
 
 ## Install (manual)
 

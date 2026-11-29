@@ -1,0 +1,21 @@
+# Build output
+bin/
+obj/
+
+# Local IDE files
+.vs/
+*.user
+*.suo
+
+# Local packages and release archives
+*.zip
+*.nupkg
+
+# Compiled assemblies (never commit build output)
+*.dll
+*.pdb
+
+# Local game/loader folders and logs
+BepInEx/
+LogOutput.log*
+output_log.txt

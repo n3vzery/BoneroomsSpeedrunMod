@@ -1,51 +1,34 @@
 # Bonerooms Speedrun Mod
 
-A speedrun-legal graphics / Potato Mode mod for **The Bonerooms** (Unity 6.2, Mono, URP).
-It lowers the rendering cost of the game without touching gameplay, movement, physics,
-RNG, level generation or the timer.
+[![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
+![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-## Features
+A speedrun-legal graphics and Potato Mode mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.1.0. It lowers the rendering cost of the game without touching gameplay, movement, physics, RNG, level generation or the timer.
 
-- **Potato Mode presets** - one master switch plus per-feature toggles, with exact restore on Vanilla.
-- **Shadows off through the URP pipeline** - the mod edits the active URP asset (shadow distance, shadow map resolution) and per-light shadow settings, and re-checks once per second so lights spawned by a new floor stay shadow-free.
-- **Crushed textures** - low mipmap limit and no anisotropic filtering.
-- **Render scale** - lower internal resolution while keeping the UI sharp.
-- **Post-processing off** - no bloom, AO, vignette or other camera post effects.
-- **FPS cap and unlock** - cap the frame rate or remove the cap entirely.
-- **FPS overlay** - frame time and FPS counter, with a static `LEGIT: ON` indicator.
-- **Fullbright** (flat ambient light) - the game's moderators confirmed it is legit for runs. It is a separate toggle, off by default, and restores the exact ambient values when switched off.
+## Install
 
-## Requirements
+Requires Windows 10 or 11 and The Bonerooms installed through Steam. BepInEx 5.4.23.6 x64 is installed automatically by the one-liner, or comes bundled in the release zip.
 
-- Windows 10 or 11.
-- The Bonerooms installed through Steam.
-- BepInEx 5.4.23.6 x64 - installed automatically by the one-liner or bundled in the release zip.
-- Internet access for the one-liner; use the release zip for a fully offline install.
-- Building from source only: .NET SDK 8.0 or newer and the game's managed assemblies.
-
-## Install (one line, recommended)
+Run this in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/sambukuper/BoneroomsSpeedrunMod/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/n3vzery/BoneroomsSpeedrunMod/main/install.ps1 | iex
 ```
 
-It finds the game, installs BepInEx only if it is missing, copies the mod, and verifies the
-installed DLL by SHA-256; the only thing it downloads is the release package.
+The installer finds the game, installs BepInEx only if it is missing, copies the mod, and verifies the installed DLL by SHA-256. The only thing it downloads is the release package, and it never touches game files. Neither form needs administrator rights unless the game folder itself is read-only for your user, for example a locked-down `Program Files` install.
 
 If the game is not in a default Steam location, pass the path to the game folder:
 
 ```powershell
-& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/sambukuper/BoneroomsSpeedrunMod/main/install.ps1"))) -GamePath "D:\SteamLibrary\steamapps\common\The Bonerooms"
+& ([scriptblock]::Create((irm "https://raw.githubusercontent.com/n3vzery/BoneroomsSpeedrunMod/main/install.ps1"))) -GamePath "D:\SteamLibrary\steamapps\common\The Bonerooms"
 ```
 
-Neither form needs administrator rights unless the game folder itself is read-only for your user
-(for example a locked-down `Program Files` install). The installer never touches game files.
+Launch the game and press Insert. The mod menu opens with the FPS counter and a static `LEGIT: ON` indicator in its header. Potato Mode and Fullbright are off until you switch them on.
 
-## Install (from the release zip, offline)
+### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.1.0.zip` from the [Releases](../../releases) page.
-2. Extract it anywhere (for example your Desktop). It contains the mod DLL and BepInEx 5.4.23.6,
-   so no download is needed.
+1. Download `BoneroomsSpeedrunMod-v0.1.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
    ```powershell
@@ -60,45 +43,66 @@ Neither form needs administrator rights unless the game folder itself is read-on
 
 4. Launch the game.
 
-## Install (manual)
+### Manual
 
-1. Install [BepInEx 5.4.23.6 x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) into the game folder
-   (`Steam\steamapps\common\The Bonerooms`).
+1. Install [BepInEx 5.4.23.6 x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) into the game folder (`Steam\steamapps\common\The Bonerooms`).
 2. Copy `BoneroomsSpeedrunMod.dll` into `BepInEx\plugins`.
 3. Launch the game.
 
-## Controls
+## Features
 
-Press **Insert** in game to open or close the mod menu.
+- Potato Mode master switch with per-feature toggles. Turning it off, or picking the Vanilla preset, restores the cached original values exactly.
+- Shadows off through the URP pipeline: the mod edits the active URP asset (shadow distance and shadow map resolution) and per-light shadow settings, then re-checks once per second so lights spawned by a new floor stay shadow-free.
+- Crushed textures from a low mipmap limit, with anisotropic filtering switched off.
+- Render scale from 0.50 to 1.00 on the active URP asset, so the 3D view renders below native resolution while the UI stays sharp. The default is 0.70.
+- Post-processing and antialiasing off on the main camera, so no bloom, AO or vignette.
+- Frame rate control: vSync off, with an FPS cap of Unlimited, 60, 120, 144 or 240.
+- Extra quality reductions: antialiasing and pixel lights off, a lower LOD bias, and soft particles off.
+- FPS overlay in the top-left corner showing FPS and frame time, updated four times per second, also while the menu is closed.
+- Fullbright as flat ambient light at 0.9 brightness. The game's moderators confirmed it is legit for runs. It is a separate toggle outside the master switch and the presets, off by default, and it restores the exact ambient mode and colour when switched off.
 
-## Configuration
+## Presets
 
-Settings are stored in `BepInEx\config\com.nevzery.bonerooms.speedrunmod.cfg` and a fresh config
-with defaults is created on first launch. Potato Mode and Fullbright are off by default.
+The menu has four preset buttons. Every preset except Vanilla turns the master switch on.
+
+| Preset | Shadows | Textures | Render scale | Post-processing | Frame rate | Extras |
+| --- | --- | --- | --- | --- | --- | --- |
+| Vanilla | restored | restored | restored | restored | restored | restored |
+| Balanced | off | restored | restored | off | controlled | restored |
+| Potato | off | crushed | 0.70 | off | controlled | on |
+| Ultra Potato | off | crushed | 0.50 | off | controlled | on |
+
+Fullbright and the FPS overlay are not part of any preset. Each feature can still be toggled by hand after picking a preset, and changes apply immediately.
+
+## Controls and configuration
+
+Press Insert in game to open or close the mod menu. The window is draggable by its title bar.
+
+Settings are stored in `BepInEx\config\com.nevzery.bonerooms.speedrunmod.cfg`. A fresh config with defaults is created on first launch, and menu changes are saved to it. Potato Mode, the FPS overlay and Fullbright are off by default; the per-feature toggles default to on, so switching Potato Mode on applies the full set at a render scale of 0.70.
 
 ## Uninstall
 
-Delete `BepInEx\plugins\BoneroomsSpeedrunMod.dll`.
-For a full removal also delete the `BepInEx` folder, `winhttp.dll` and `doorstop_config.ini` from the game root.
+Delete `BepInEx\plugins\BoneroomsSpeedrunMod.dll`. For a full removal, also delete the `BepInEx` folder, `winhttp.dll` and `doorstop_config.ini` from the game root.
 
 ## Build from source
+
+Building needs the .NET SDK 8.0 or newer and the game's managed assemblies, with BepInEx already installed in the game folder:
 
 ```powershell
 dotnet build -c Release -p:GameDir="C:\Program Files (x86)\Steam\steamapps\common\The Bonerooms"
 ```
 
-The project references the game and BepInEx assemblies with `Private=false`, so none of them are
-copied into the build output. Only `BoneroomsSpeedrunMod.dll` is produced and deployed.
+The project targets `netstandard2.1` and references the game and BepInEx assemblies with `Private=false`, so none of them are copied into the build output. Only `BoneroomsSpeedrunMod.dll` is produced. If `BepInEx\plugins` exists in the game folder, the build also deploys the DLL there; pass `-p:DeployToGame=false` to skip that.
 
 ## Donations
 
 If you find this project useful, you can support its development:
 
-- **Solana:** `CyAcEFouumgnAqm4Z24frQVgwuRDapLK3FnMtVPRLYKN`
-- **Ethereum:** `0x064532f115223298bd34551cea3b5563c101a115`
-- **Bitcoin (SegWit):** `bc1ql8k70eavvyllcxafxq6jvsgf47zepzl7d3qegu`
-- **Bitcoin (Taproot):** `bc1pdqzfvxfwwrsn63c96dqzcxsekmufe52hrwgskwxmm64uep7mphuqmafdel`
+- Solana: `CyAcEFouumgnAqm4Z24frQVgwuRDapLK3FnMtVPRLYKN`
+- Ethereum: `0x064532f115223298bd34551cea3b5563c101a115`
+- Bitcoin (SegWit): `bc1ql8k70eavvyllcxafxq6jvsgf47zepzl7d3qegu`
+- Bitcoin (Taproot): `bc1pdqzfvxfwwrsn63c96dqzcxsekmufe52hrwgskwxmm64uep7mphuqmafdel`
 
 ## License
 
-MIT - see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

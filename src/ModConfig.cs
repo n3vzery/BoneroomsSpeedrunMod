@@ -54,6 +54,7 @@ namespace BoneroomsSpeedrunMod
 
         internal static ConfigEntry<float> TimerOpacity { get; private set; }
 
+        /// <summary>Kept only so old config files load. Milliseconds are always shown and this value is ignored.</summary>
         internal static ConfigEntry<bool> TimerShowMilliseconds { get; private set; }
 
         /// <summary>Adds the FPS value to the timer overlay stamp line.</summary>
@@ -212,7 +213,7 @@ namespace BoneroomsSpeedrunMod
                 "Speedrun",
                 "Timer Milliseconds",
                 true,
-                "Show milliseconds in the timer overlay.");
+                "Ignored since v0.3.1. Milliseconds are always shown in the timer.");
 
             TimerShowFps = config.Bind(
                 "Speedrun",

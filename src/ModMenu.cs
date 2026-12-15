@@ -17,7 +17,11 @@ namespace BoneroomsSpeedrunMod
 
         private static readonly string[] TabNames = { "Graphics", "Speedrun" };
         private static readonly string[] FpsCapLabels = { "Unlimited", "60", "120", "144", "240" };
-        private static readonly string[] CornerLabels = { "Top-Right", "Top-Left", "Bottom-Right", "Bottom-Left" };
+        // Button grid order matches the screen: left column is left, right column is right.
+        // Values map back to the stored config corner so existing configs keep their corner:
+        // 0 top-right, 1 top-left, 2 bottom-right, 3 bottom-left.
+        private static readonly string[] CornerLabels = { "Top-Left", "Top-Right", "Bottom-Left", "Bottom-Right" };
+        private static readonly int[] CornerValues = { 1, 0, 3, 2 };
         private static readonly string WindowTitle = "BONEROOMS SPEEDRUN MOD v" + PluginInfo.Version;
 
         private static readonly Color PanelColor = new Color32(0x14, 0x14, 0x17, 0xFF);
@@ -442,7 +446,6 @@ namespace BoneroomsSpeedrunMod
             DrawSpeedrunToggle("  Show Floor Splits", ModConfig.TimerSplits);
             DrawSpeedrunToggle("  Show PB Delta", ModConfig.TimerShowDelta);
             DrawSpeedrunToggle("  Verification Stamp", ModConfig.TimerShowStamp);
-            DrawSpeedrunToggle("  Milliseconds", ModConfig.TimerShowMilliseconds);
             DrawSpeedrunToggle("  FPS in Stamp", ModConfig.TimerShowFps);
 
             GUILayout.BeginHorizontal();
@@ -487,7 +490,9 @@ namespace BoneroomsSpeedrunMod
             GUILayout.Space(6f);
             GUILayout.Label("OVERLAY CORNER", _sectionStyle);
             int corner = Mathf.Clamp(ModConfig.TimerCorner.Value, 0, 3);
-            int newCorner = GUILayout.SelectionGrid(corner, CornerLabels, 2, _buttonStyle, GUILayout.Height(44f));
+            int cornerIndex = System.Array.IndexOf(CornerValues, corner);
+            int newCornerIndex = GUILayout.SelectionGrid(cornerIndex, CornerLabels, 2, _buttonStyle, GUILayout.Height(44f));
+            int newCorner = CornerValues[Mathf.Clamp(newCornerIndex, 0, 3)];
             if (newCorner != corner)
             {
                 ModConfig.TimerCorner.Value = newCorner;
@@ -644,7 +649,7 @@ namespace BoneroomsSpeedrunMod
         }
 
         /// <summary>
-        /// Double timer in the top-right corner: total run time on top, current floor time below,
+        /// Double timer overlay: total run time on top, current floor time below,
         /// finished splits under that. Display only, drawn also while the menu is closed.
         /// </summary>
         private void DrawTimerOverlay()
@@ -655,7 +660,6 @@ namespace BoneroomsSpeedrunMod
             }
 
             float scale = Mathf.Clamp(ModConfig.TimerScale.Value, 0.70f, 1.50f);
-            bool showMs = ModConfig.TimerShowMilliseconds.Value;
 
             // Overlay shows only the last N splits, the run can reach about 24 floors.
             int splitRows = ModConfig.TimerSplits.Value
@@ -699,16 +703,16 @@ namespace BoneroomsSpeedrunMod
             float innerWidth = width - 20f * scale;
             float y = rect.y + topPad;
             GUI.Label(new Rect(x, y, innerWidth, totalRow),
-                TimerModule.Format(TimerModule.TotalSeconds, showMs), _timerTotalStyle);
+                TimerModule.Format(TimerModule.TotalSeconds), _timerTotalStyle);
             y += totalRow;
             GUI.Label(new Rect(x, y, innerWidth, floorRow),
                 "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
-                TimerModule.Format(TimerModule.FloorSeconds, showMs), _timerFloorStyle);
+                TimerModule.Format(TimerModule.FloorSeconds), _timerFloorStyle);
             y += floorRow;
 
             if (showPace)
             {
-                string paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds, showMs);
+                string paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds);
                 int paceFloor = TimerModule.Splits.Count > 0
                     ? TimerModule.Splits[TimerModule.Splits.Count - 1].Floor
                     : 0;
@@ -732,7 +736,7 @@ namespace BoneroomsSpeedrunMod
             {
                 TimerModule.Split split = TimerModule.Splits[i];
                 string line = "Floor " + split.Floor + "   " +
-                    TimerModule.Format(split.FloorSeconds, showMs);
+                    TimerModule.Format(split.FloorSeconds);
                 if (split.Skipped)
                 {
                     line += "   skipped";

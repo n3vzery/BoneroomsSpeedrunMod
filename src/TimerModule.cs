@@ -356,19 +356,6 @@ namespace BoneroomsSpeedrunMod
                    span.Seconds.ToString("00", CultureInfo.InvariantCulture) + "." + millis;
         }
 
-        /// <summary>Format with an optional milliseconds part, for the overlay setting.</summary>
-        internal static string Format(double seconds, bool showMilliseconds)
-        {
-            string text = Format(seconds);
-            if (showMilliseconds)
-            {
-                return text;
-            }
-
-            int dot = text.LastIndexOf('.');
-            return dot > 0 ? text.Substring(0, dot) : text;
-        }
-
         /// <summary>Signed delta: -12.345, +1:02.345. Negative means ahead of PB.</summary>
         internal static string FormatDelta(double seconds)
         {

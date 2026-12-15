@@ -265,7 +265,7 @@ namespace BoneroomsSpeedrunMod
             }
 
             GUILayout.FlexibleSpace();
-            GUILayout.Label("Insert toggles this window. Changes apply immediately and are saved to the BepInEx config.", _sectionStyle);
+            GUILayout.Label("Insert: menu. Changes save to BepInEx config.", _sectionStyle);
 
             GUILayout.EndVertical();
 
@@ -290,6 +290,7 @@ namespace BoneroomsSpeedrunMod
                 GraphicsModule.Apply();
             }
 
+            GUILayout.Label("Potato Mode: lower graphics for more FPS.", _labelStyle);
             GUILayout.Space(6f);
             GUILayout.Label("PRESET", _sectionStyle);
             GUILayout.BeginHorizontal();
@@ -315,8 +316,10 @@ namespace BoneroomsSpeedrunMod
 
             GUILayout.EndHorizontal();
 
+            GUILayout.Label("Preset: one-click graphics setup.", _labelStyle);
             GUILayout.Space(8f);
             GUILayout.Label("FEATURES", _sectionStyle);
+            GUILayout.Label("Feature on: that effect is reduced or off.", _labelStyle);
 
             GUILayout.BeginHorizontal();
             DrawFeatureToggle("Shadows", ModConfig.ShadowsEnabled);
@@ -377,7 +380,7 @@ namespace BoneroomsSpeedrunMod
 
             // Fullbright is a standalone switch: not part of the master switch or the presets, off by default.
             GUILayout.Space(4f);
-            bool fullbright = GUILayout.Toggle(ModConfig.Fullbright.Value, "  Fullbright (flat ambient)", _toggleStyle);
+            bool fullbright = GUILayout.Toggle(ModConfig.Fullbright.Value, "  Fullbright: flat light, no darkness", _toggleStyle);
             if (fullbright != ModConfig.Fullbright.Value)
             {
                 ModConfig.Fullbright.Value = fullbright;
@@ -464,6 +467,7 @@ namespace BoneroomsSpeedrunMod
         {
             _speedrunScroll = GUILayout.BeginScrollView(_speedrunScroll);
             GUILayout.Label("DOUBLE TIMER", _sectionStyle);
+            GUILayout.Label("Floor: doors open to FLOOR CLEARED. Total: to GAME OVER.", _labelStyle);
             GUILayout.Space(4f);
 
             DrawSpeedrunToggle("  Timer Overlay", ModConfig.TimerOverlay);
@@ -540,7 +544,7 @@ namespace BoneroomsSpeedrunMod
             }
             else
             {
-                GUILayout.Label("No PB yet. Finish a run and it is saved here.", _labelStyle);
+                GUILayout.Label("No PB yet.", _labelStyle);
             }
 
             if (RunStats.BestSegmentCount > 0)
@@ -581,7 +585,7 @@ namespace BoneroomsSpeedrunMod
             GUILayout.Label("SPLITS", _sectionStyle);
             if (TimerModule.Splits.Count == 0)
             {
-                GUILayout.Label("No finished floors yet. A split is saved when FLOOR CLEARED appears.", _labelStyle);
+                GUILayout.Label("No splits yet.", _labelStyle);
             }
             else
             {
@@ -656,13 +660,8 @@ namespace BoneroomsSpeedrunMod
                 "Hotkeys: " + ModConfig.SplitKey.Value + " split, " +
                 ModConfig.UndoSplitKey.Value + " undo, " +
                 ModConfig.SkipSplitKey.Value + " skip, " +
-                ModConfig.QuickResetKey.Value + " quick reset. Change them in the BepInEx config.", _labelStyle);
-            GUILayout.Space(4f);
-            GUILayout.Label(
-                "The floor timer starts when the elevator doors open on a generated floor and stops " +
-                "when FLOOR CLEARED appears. The total timer includes results and generation time " +
-                "between floors and stops at GAME OVER. Splits are appended to bonerooms-splits.txt, " +
-                "PB and history live in bonerooms-runstats.json, both in the BepInEx config folder.", _labelStyle);
+                ModConfig.QuickResetKey.Value + " reset.", _labelStyle);
+            GUILayout.Label("Splits and PB save in the BepInEx config folder.", _labelStyle);
             GUILayout.EndScrollView();
         }
 
@@ -671,28 +670,21 @@ namespace BoneroomsSpeedrunMod
         {
             _practiceScroll = GUILayout.BeginScrollView(_practiceScroll);
             GUILayout.Label("PRACTICE", _sectionStyle);
-            GUILayout.Space(4f);
-            GUILayout.Label(
-                "Floor skip and jump use the game floor transition. Only the host can do this, " +
-                "a client gets a host only message and nothing happens. You are teleported into " +
-                "the elevator first, then the next floor generates.", _labelStyle);
-            GUILayout.Space(6f);
             GUILayout.Label(
                 PracticeModule.LegitOff
-                    ? "LEGIT: OFF is latched. PB, best segments and history are not updated. " +
-                      "Restart the game to get LEGIT: ON back. Reset Timer does not clear it."
-                    : "Using any practice tool latches LEGIT: OFF until the game restarts. " +
-                      "PB, best segments and history are not updated by a practice session.",
+                    ? "LEGIT: OFF latched. PB safe. Restart game to clear."
+                    : "Any practice tool latches LEGIT: OFF. PB stays safe.",
                 PracticeModule.LegitOff ? _legitOffStyle : _labelStyle);
-            GUILayout.Space(10f);
+            GUILayout.Space(6f);
 
             if (GUILayout.Button(
                     "Skip Floor (" + ModConfig.PracticeSkipKey.Value + ")", _buttonStyle, GUILayout.Height(30f)))
             {
                 PracticeModule.SkipFloor();
             }
+            GUILayout.Label("Next floor via elevator, host only.", _labelStyle);
 
-            GUILayout.Space(10f);
+            GUILayout.Space(6f);
             GUILayout.Label("JUMP TO FLOOR", _sectionStyle);
             GUILayout.BeginHorizontal();
             GUILayout.Label("Floor", _labelStyle, GUILayout.Width(110f));
@@ -705,61 +697,49 @@ namespace BoneroomsSpeedrunMod
             {
                 PracticeModule.JumpToFloor(_practiceTargetFloor);
             }
+            GUILayout.Label("Go to the chosen floor, host only.", _labelStyle);
 
-            GUILayout.Space(10f);
+            GUILayout.Space(6f);
             GUILayout.Label("RESTART AND TELEPORT", _sectionStyle);
-            if (GUILayout.Button("Restart Floor (same seed, host only)", _buttonStyle, GUILayout.Height(30f)))
+            if (GUILayout.Button("Restart Floor (same seed)", _buttonStyle, GUILayout.Height(30f)))
             {
                 PracticeModule.RestartFloor();
             }
-            GUILayout.Label(
-                "Regenerates the current floor with the same seed and dungeon type, " +
-                "so the layout is identical. Host only. You are teleported into " +
-                "the elevator first, like a skip.", _labelStyle);
+            GUILayout.Label("Same seed and layout, host only.", _labelStyle);
             if (GUILayout.Button("Teleport to Fuse Box", _buttonStyle, GUILayout.Height(30f)))
             {
                 PracticeModule.TeleportToFuseBox();
             }
-            GUILayout.Label(
-                "Moves you in front of the current floor fuse box. Local player " +
-                "only; as a client, network sync may rubber-band you back.", _labelStyle);
+            GUILayout.Label("Stand in front of the fuse box.", _labelStyle);
 
-            GUILayout.Space(10f);
-            GUILayout.Label("FUSES - HOST ONLY", _sectionStyle);
+            GUILayout.Space(6f);
+            GUILayout.Label("FUSES", _sectionStyle);
             int? fuses = PracticeModule.CurrentFuses();
             GUILayout.Label(
-                "Fuse count: " + (fuses.HasValue ? fuses.Value.ToString() : "no session") +
-                ". Give Fuses sets it to 999, enough for the whole game. Host only, " +
-                "a client gets a host only message and nothing happens.", _labelStyle);
+                "Fuses now: " + (fuses.HasValue ? fuses.Value.ToString() : "no session"), _labelStyle);
             if (GUILayout.Button("Give Fuses (999)", _buttonStyle, GUILayout.Height(30f)))
             {
                 PracticeModule.GiveFuses();
             }
+            GUILayout.Label("Set fuses to 999, host only.", _labelStyle);
 
-            GUILayout.Space(10f);
+            GUILayout.Space(6f);
             GUILayout.Label("GOD MODE AND SPRINT", _sectionStyle);
             bool god = GUILayout.Toggle(PracticeModule.GodMode, "  God Mode", _toggleStyle);
             if (god != PracticeModule.GodMode)
             {
                 PracticeModule.SetGodMode(god);
             }
-            GUILayout.Label(
-                "Blocks your death at the game kill funnel. Full effect as host or solo. " +
-                "As a client it only stops your local death, the host still registers it, " +
-                "so do not rely on it in someone else lobby.", _labelStyle);
+            GUILayout.Label("Your deaths are blocked. Best as host.", _labelStyle);
             bool sprint = GUILayout.Toggle(
                 PracticeModule.InfiniteSprint, "  Infinite Sprint", _toggleStyle);
             if (sprint != PracticeModule.InfiniteSprint)
             {
                 PracticeModule.SetInfiniteSprint(sprint);
             }
-            GUILayout.Label(
-                "Pins your stamina to full, the same thing the game host infinite " +
-                "stamina option does. Local player only, works as host or client. " +
-                "Both toggles start off every launch and turning them off does not " +
-                "restore LEGIT.", _labelStyle);
+            GUILayout.Label("Stamina stays full.", _labelStyle);
 
-            GUILayout.Space(10f);
+            GUILayout.Space(6f);
             GUILayout.Label("FLY AND NOCLIP", _sectionStyle);
             bool fly = GUILayout.Toggle(
                 PracticeModule.Fly, "  Fly (" + ModConfig.PracticeFlyKey.Value + ")", _toggleStyle);
@@ -787,48 +767,33 @@ namespace BoneroomsSpeedrunMod
                 Mathf.Clamp(ModConfig.PracticeFlySpeed.Value, 2f, 30f).ToString("0.0"),
                 _valueStyle, GUILayout.Width(44f));
             GUILayout.EndHorizontal();
-            GUILayout.Label(
-                "WASD moves along your look direction including pitch, Space up, " +
-                "Ctrl or C down, Shift boost x2.5. Noclip implies fly movement and " +
-                "passes through walls and floors; turning fly off while noclip is on " +
-                "keeps noclip flight. Fly out of geometry before turning noclip off, " +
-                "restoring the collider inside a wall can leave you stuck. Local " +
-                "player only; as a client, network sync may rubber-band you back. " +
-                "Both toggles start off every launch.", _labelStyle);
+            GUILayout.Label("Fly: Space up, Ctrl down, Shift boost.", _labelStyle);
+            GUILayout.Label("Noclip: through walls. Exit geometry before off.", _labelStyle);
 
-            GUILayout.Space(10f);
-            GUILayout.Label("MONSTERS - HOST ONLY", _sectionStyle);
+            GUILayout.Space(6f);
+            GUILayout.Label("MONSTERS", _sectionStyle);
             if (GUILayout.Button("Kill All Monsters", _buttonStyle, GUILayout.Height(30f)))
             {
                 PracticeModule.KillAllMonsters();
             }
-            GUILayout.Label(
-                "One-time: removes every monster and the ghost right now, spawns " +
-                "then continue on their normal timer. Host only.", _labelStyle);
+            GUILayout.Label("Despawn all now, spawns resume. Host only.", _labelStyle);
             bool noMonsters = GUILayout.Toggle(
                 PracticeModule.NoMonsters, "  No Monsters", _toggleStyle);
             if (noMonsters != PracticeModule.NoMonsters)
             {
                 PracticeModule.SetNoMonsters(noMonsters);
             }
-            GUILayout.Label(
-                "Host only: enemy spawn is turned off and existing monsters, " +
-                "including the ghost, are removed. A client gets a host only " +
-                "message and nothing happens. Turning it off resumes normal " +
-                "spawns. Starts off every launch.", _labelStyle);
+            GUILayout.Label("No spawns while on, host only.", _labelStyle);
 
             string message = PracticeModule.Message;
             if (message != null)
             {
-                GUILayout.Space(10f);
+                GUILayout.Space(6f);
                 GUILayout.Label(message, _valueStyle);
             }
 
-            GUILayout.Space(10f);
-            GUILayout.Label(
-                "The skipped floor split is marked skipped and practice, with no delta and no gold. " +
-                "The total timer keeps running for pacing and the next floor timer starts when its " +
-                "doors open. Change the skip hotkey in the BepInEx config, Practice section.", _labelStyle);
+            GUILayout.Space(6f);
+            GUILayout.Label("Hotkeys change in the BepInEx config.", _labelStyle);
             GUILayout.EndScrollView();
         }
 

@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.6.1: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a Practice mode with floor skip, give fuses, god mode, infinite sprint, fly, noclip, no monsters, restart floor with the same seed, teleport to fuse box and kill all monsters. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.6.2: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a Practice mode with floor skip, give fuses, god mode, infinite sprint, fly, noclip, no monsters, restart floor with the same seed, teleport to fuse box and kill all monsters. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below. Menu help is one short line per function since 0.6.2.
 
 ## Install
 
@@ -27,7 +27,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.6.1.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.6.2.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 

@@ -67,8 +67,8 @@ function Invoke-BoneroomsInstaller {
     $modDllName = 'BoneroomsSpeedrunMod.dll'
     $bepInExZipName = 'BepInEx_win_x64_5.4.23.6.zip'
     $gameFolderName = 'The Bonerooms'
-    $releaseZipUrl = 'https://github.com/n3vzery/BoneroomsSpeedrunMod/releases/download/v0.6.1/BoneroomsSpeedrunMod-v0.6.1.zip'
-    $expectedModDllSha256 = '6201DEC82747B3780BFF480D707AFE2A4FAEC6EDEB5665A1083AA9807DBEEB25'
+    $releaseZipUrl = 'https://github.com/n3vzery/BoneroomsSpeedrunMod/releases/download/v0.6.2/BoneroomsSpeedrunMod-v0.6.2.zip'
+    $expectedModDllSha256 = 'A7A9BFC7A8982BBC8D0E31B65B62A00C788057CAAF8553C15F245D4585E525ED'
 
     $tempDir = $null
     $failed = $false

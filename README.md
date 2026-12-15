@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.2.1: Potato Mode graphics options plus a double speedrun timer with floor splits. It lowers the rendering cost of the game and displays run timing without touching gameplay, movement, physics, RNG or level generation.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.3.0: Potato Mode graphics options plus a double speedrun timer with floor splits, personal best deltas and run history. It lowers the rendering cost of the game and displays run timing without touching gameplay, movement, physics, RNG or level generation.
 
 ## Install
 
@@ -27,7 +27,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.2.1.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.3.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
@@ -61,6 +61,10 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 - FPS overlay in the top-left corner showing FPS and frame time, updated four times per second, also while the menu is closed.
 - Fullbright as flat ambient light at 0.9 brightness. The game's moderators confirmed it is legit for runs. It is a separate toggle outside the master switch and the presets, off by default, and it restores the exact ambient mode and colour when switched off.
 - Double speedrun timer in the top-right corner (Speedrun tab in the menu): total run time on top, current floor time below it, finished floor splits listed under that. The floor timer starts when the elevator doors open on a generated floor and stops the moment FLOOR CLEARED appears; the split is saved and stays visible while the next floor timer runs from zero. The total timer includes results and generation time between floors and stops at GAME OVER. Splits are also appended to `bonerooms-splits.txt` in the BepInEx config folder. A "Show last floors" slider (default 5, up to 24) controls how many recent splits the overlay lists, so long runs do not fill the screen; the menu always shows the full list. Display only, no gameplay changes.
+- Personal best tracking: PB splits and best floor segments persist between launches in `bonerooms-runstats.json` in the BepInEx config folder. Overlay splits show the delta against PB (green ahead, red behind) and a GOLD marker when a floor beats its best segment. The Speedrun tab shows PB, sum of best, attempts, resets and finished runs, plus a run summary with best, worst and average floor after GAME OVER. A run that clears more floors always becomes the PB, a short early game over never overwrites a longer PB. History keeps the last 200 runs.
+- Manual timer hotkeys, configurable in the BepInEx config: F8 split, F7 undo split, F10 skip split, F6 quick reset. Insert still opens the menu. Undo after an accidental manual split resumes the floor timer from the split time.
+- Verification stamp in the timer overlay: mod version, graphics preset and LEGIT: ON, so a run video proves which mod version timed it. Overlay corner, scale, panel opacity, milliseconds and FPS in the stamp are configurable in the Speedrun tab.
+- Copy Result button puts a plain text run summary on the clipboard for a speedrun.com submission comment. Export LiveSplit writes `bonerooms-livesplit.lss` with PB splits and best segments into the BepInEx config folder.
 
 ## Presets
 
@@ -79,7 +83,7 @@ Fullbright and the FPS overlay are not part of any preset. Each feature can stil
 
 Press Insert in game to open or close the mod menu. The window is draggable by its title bar.
 
-Settings are stored in `BepInEx\config\com.nevzery.bonerooms.speedrunmod.cfg`. A fresh config with defaults is created on first launch, and menu changes are saved to it. Potato Mode, the FPS overlay and Fullbright are off by default; the per-feature toggles default to on, so switching Potato Mode on applies the full set at a render scale of 0.70. The timer overlay and floor splits are on by default and live in the Speedrun tab, together with a manual timer reset.
+Settings are stored in `BepInEx\config\com.nevzery.bonerooms.speedrunmod.cfg`. A fresh config with defaults is created on first launch, and menu changes are saved to it. Potato Mode, the FPS overlay and Fullbright are off by default; the per-feature toggles default to on, so switching Potato Mode on applies the full set at a render scale of 0.70. The timer overlay, floor splits, PB delta and verification stamp are on by default and live in the Speedrun tab, together with the manual timer reset, result copy and LiveSplit export. PB, best segments, counters and history are stored in `BepInEx\config\bonerooms-runstats.json`; deleting that file or pressing Clear PB and History starts the stats from zero.
 
 ## Uninstall
 

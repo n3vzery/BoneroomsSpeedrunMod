@@ -17,6 +17,7 @@ namespace BoneroomsSpeedrunMod
 
         private static readonly string[] TabNames = { "Graphics", "Speedrun" };
         private static readonly string[] FpsCapLabels = { "Unlimited", "60", "120", "144", "240" };
+        private static readonly string[] CornerLabels = { "Top-Right", "Top-Left", "Bottom-Right", "Bottom-Left" };
         private static readonly string WindowTitle = "BONEROOMS SPEEDRUN MOD v" + PluginInfo.Version;
 
         private static readonly Color PanelColor = new Color32(0x14, 0x14, 0x17, 0xFF);
@@ -70,6 +71,14 @@ namespace BoneroomsSpeedrunMod
         private GUIStyle _timerTotalStyle;
         private GUIStyle _timerFloorStyle;
         private GUIStyle _timerSplitStyle;
+        private GUIStyle _timerSplitAheadStyle;
+        private GUIStyle _timerSplitBehindStyle;
+        private GUIStyle _timerSplitGoldStyle;
+        private GUIStyle _timerStampStyle;
+        private GUIStyle _splitAheadStyle;
+        private GUIStyle _splitBehindStyle;
+        private GUIStyle _splitGoldStyle;
+        private Vector2 _speedrunScroll;
 
         private enum Preset
         {
@@ -114,6 +123,26 @@ namespace BoneroomsSpeedrunMod
                 // The game re-locks the cursor on its own, so keep it usable while the window is up.
                 ReleaseCursor();
             }
+            else if (keyboard != null)
+            {
+                // Manual timer hotkeys only while the menu is closed, so they never fight the UI.
+                if (WasPressed(keyboard, ModConfig.SplitKey.Value))
+                {
+                    TimerModule.ManualSplit();
+                }
+                else if (WasPressed(keyboard, ModConfig.UndoSplitKey.Value))
+                {
+                    TimerModule.UndoSplit();
+                }
+                else if (WasPressed(keyboard, ModConfig.SkipSplitKey.Value))
+                {
+                    TimerModule.SkipSplit();
+                }
+                else if (WasPressed(keyboard, ModConfig.QuickResetKey.Value))
+                {
+                    TimerModule.Reset();
+                }
+            }
 
             UpdateFpsSample();
             FlushConfigIfDue();
@@ -137,6 +166,48 @@ namespace BoneroomsSpeedrunMod
 
             // No built-in title: the only title line is the one in the header row next to FPS and LEGIT.
             _windowRect = GUI.Window(WindowId, _windowRect, DrawWindow, GUIContent.none, _windowStyle);
+        }
+
+        /// <summary>Config key name to Input System key. Empty or unknown names disable the hotkey.</summary>
+        private static bool WasPressed(Keyboard keyboard, string keyName)
+        {
+            if (string.IsNullOrWhiteSpace(keyName))
+            {
+                return false;
+            }
+
+            if (!Enum.TryParse(keyName.Trim(), true, out Key key) || key == Key.None || key == Key.Insert)
+            {
+                return false;
+            }
+
+            return keyboard[key].wasPressedThisFrame;
+        }
+
+        /// <summary>Graphics preset name for the verification stamp, derived from the live config.</summary>
+        private static string PresetName()
+        {
+            if (!ModConfig.PotatoMode.Value)
+            {
+                return "Vanilla";
+            }
+
+            if (!ModConfig.TexturesEnabled.Value && !ModConfig.RenderScaleEnabled.Value)
+            {
+                return "Balanced";
+            }
+
+            if (ModConfig.RenderScaleEnabled.Value && ModConfig.RenderScale.Value <= 0.55f)
+            {
+                return "Ultra Potato";
+            }
+
+            if (ModConfig.RenderScaleEnabled.Value && Math.Abs(ModConfig.RenderScale.Value - 0.70f) < 0.01f)
+            {
+                return "Potato";
+            }
+
+            return "Custom";
         }
 
         private void DrawWindow(int id)
@@ -363,24 +434,16 @@ namespace BoneroomsSpeedrunMod
 
         private void DrawSpeedrunTab()
         {
+            _speedrunScroll = GUILayout.BeginScrollView(_speedrunScroll);
             GUILayout.Label("DOUBLE TIMER", _sectionStyle);
             GUILayout.Space(4f);
 
-            bool overlay = GUILayout.Toggle(ModConfig.TimerOverlay.Value, "  Timer Overlay", _toggleStyle);
-            if (overlay != ModConfig.TimerOverlay.Value)
-            {
-                ModConfig.TimerOverlay.Value = overlay;
-                TouchConfig();
-                FlushConfig();
-            }
-
-            bool splits = GUILayout.Toggle(ModConfig.TimerSplits.Value, "  Show Floor Splits", _toggleStyle);
-            if (splits != ModConfig.TimerSplits.Value)
-            {
-                ModConfig.TimerSplits.Value = splits;
-                TouchConfig();
-                FlushConfig();
-            }
+            DrawSpeedrunToggle("  Timer Overlay", ModConfig.TimerOverlay);
+            DrawSpeedrunToggle("  Show Floor Splits", ModConfig.TimerSplits);
+            DrawSpeedrunToggle("  Show PB Delta", ModConfig.TimerShowDelta);
+            DrawSpeedrunToggle("  Verification Stamp", ModConfig.TimerShowStamp);
+            DrawSpeedrunToggle("  Milliseconds", ModConfig.TimerShowMilliseconds);
+            DrawSpeedrunToggle("  FPS in Stamp", ModConfig.TimerShowFps);
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("Show last floors", _labelStyle, GUILayout.Width(110f));
@@ -395,11 +458,95 @@ namespace BoneroomsSpeedrunMod
                 TouchConfig();
             }
 
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Overlay scale", _labelStyle, GUILayout.Width(110f));
+            float scaleSlider = GUILayout.HorizontalSlider(ModConfig.TimerScale.Value, 0.70f, 1.50f);
+            float scale = Mathf.Round(scaleSlider * 20f) / 20f;
+            GUILayout.Label(scale.ToString("0.00"), _valueStyle, GUILayout.Width(44f));
+            GUILayout.EndHorizontal();
+
+            if (Mathf.Abs(scale - ModConfig.TimerScale.Value) > 0.001f)
+            {
+                ModConfig.TimerScale.Value = scale;
+                TouchConfig();
+            }
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Panel opacity", _labelStyle, GUILayout.Width(110f));
+            float opacitySlider = GUILayout.HorizontalSlider(ModConfig.TimerOpacity.Value, 0.20f, 1.00f);
+            float opacity = Mathf.Round(opacitySlider * 20f) / 20f;
+            GUILayout.Label(opacity.ToString("0.00"), _valueStyle, GUILayout.Width(44f));
+            GUILayout.EndHorizontal();
+
+            if (Mathf.Abs(opacity - ModConfig.TimerOpacity.Value) > 0.001f)
+            {
+                ModConfig.TimerOpacity.Value = opacity;
+                TouchConfig();
+            }
+
+            GUILayout.Space(6f);
+            GUILayout.Label("OVERLAY CORNER", _sectionStyle);
+            int corner = Mathf.Clamp(ModConfig.TimerCorner.Value, 0, 3);
+            int newCorner = GUILayout.SelectionGrid(corner, CornerLabels, 2, _buttonStyle, GUILayout.Height(44f));
+            if (newCorner != corner)
+            {
+                ModConfig.TimerCorner.Value = newCorner;
+                TouchConfig();
+                FlushConfig();
+            }
+
             GUILayout.Space(8f);
             GUILayout.Label("TOTAL   " + TimerModule.Format(TimerModule.TotalSeconds), _labelStyle);
             GUILayout.Label(
                 "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
                 TimerModule.Format(TimerModule.FloorSeconds), _labelStyle);
+
+            GUILayout.Space(8f);
+            GUILayout.Label("PERSONAL BEST", _sectionStyle);
+            if (RunStats.HasPb)
+            {
+                GUILayout.Label(
+                    "PB   " + TimerModule.Format(RunStats.PbTotalSeconds) +
+                    "   (" + RunStats.PbFloorCount + " floors)", _labelStyle);
+            }
+            else
+            {
+                GUILayout.Label("No PB yet. Finish a run and it is saved here.", _labelStyle);
+            }
+
+            if (RunStats.BestSegmentCount > 0)
+            {
+                GUILayout.Label(
+                    "Sum of best   " + TimerModule.Format(RunStats.SumOfBestSeconds) +
+                    "   (" + RunStats.BestSegmentCount + " floors)", _labelStyle);
+            }
+
+            GUILayout.Label(
+                "Attempts " + RunStats.Attempts +
+                "   Resets " + RunStats.Resets +
+                "   Finished " + RunStats.FinishedRuns, _labelStyle);
+
+            if (TimerModule.RunFinished && TimerModule.Splits.Count > 0)
+            {
+                GUILayout.Space(8f);
+                GUILayout.Label("RUN SUMMARY", _sectionStyle);
+                GUILayout.Label("Total   " + TimerModule.Format(TimerModule.TotalSeconds), _labelStyle);
+                GUILayout.Label(
+                    "Best floor   " + TimerModule.Format(TimerModule.BestFloorSeconds) +
+                    "   Worst floor   " + TimerModule.Format(TimerModule.WorstFloorSeconds), _labelStyle);
+                GUILayout.Label(
+                    "Average floor   " + TimerModule.Format(TimerModule.AverageFloorSeconds), _labelStyle);
+                if (TimerModule.LastRunWasNewPb)
+                {
+                    GUILayout.Label("NEW PB", _splitGoldStyle);
+                }
+                else if (TimerModule.LastRunHasPbDelta)
+                {
+                    GUILayout.Label(
+                        "Delta vs PB   " + TimerModule.FormatDelta(TimerModule.LastRunPbDeltaSeconds),
+                        TimerModule.LastRunPbDeltaSeconds < 0d ? _splitAheadStyle : _splitBehindStyle);
+                }
+            }
 
             GUILayout.Space(8f);
             GUILayout.Label("SPLITS", _sectionStyle);
@@ -411,24 +558,89 @@ namespace BoneroomsSpeedrunMod
             {
                 foreach (TimerModule.Split split in TimerModule.Splits)
                 {
-                    GUILayout.Label(
+                    string line =
                         "Floor " + split.Floor + "   " + TimerModule.Format(split.FloorSeconds) +
-                        "   (total " + TimerModule.Format(split.TotalSeconds) + ")", _labelStyle);
+                        "   (total " + TimerModule.Format(split.TotalSeconds) + ")";
+                    if (split.Skipped)
+                    {
+                        line += "   skipped";
+                    }
+                    else if (split.IsGold)
+                    {
+                        line += "   GOLD";
+                    }
+
+                    if (split.HasDelta && ModConfig.TimerShowDelta.Value)
+                    {
+                        line += "   " + TimerModule.FormatDelta(split.DeltaSeconds);
+                    }
+
+                    GUIStyle style = split.IsGold ? _splitGoldStyle
+                        : split.HasDelta && split.DeltaSeconds < 0d ? _splitAheadStyle
+                        : split.HasDelta && split.DeltaSeconds > 0d ? _splitBehindStyle
+                        : _labelStyle;
+                    GUILayout.Label(line, style);
                 }
             }
 
             GUILayout.Space(8f);
+            GUILayout.BeginHorizontal();
             if (GUILayout.Button("Reset Timer", _buttonStyle, GUILayout.Height(24f)))
             {
                 TimerModule.Reset();
             }
 
+            if (GUILayout.Button("Copy Result", _buttonStyle, GUILayout.Height(24f)))
+            {
+                GUIUtility.systemCopyBuffer = TimerModule.BuildResultText();
+                SpeedrunModPlugin.Log.LogInfo("Timer: result text copied to the clipboard.");
+            }
+
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Export LiveSplit", _buttonStyle, GUILayout.Height(24f)))
+            {
+                try
+                {
+                    RunStats.ExportLiveSplit();
+                }
+                catch (Exception ex)
+                {
+                    SpeedrunModPlugin.Log.LogWarning("Stats: LiveSplit export failed: " + ex.Message);
+                }
+            }
+
+            if (GUILayout.Button("Clear PB and History", _buttonStyle, GUILayout.Height(24f)))
+            {
+                RunStats.ClearAll();
+            }
+
+            GUILayout.EndHorizontal();
+
             GUILayout.Space(8f);
+            GUILayout.Label(
+                "Hotkeys: " + ModConfig.SplitKey.Value + " split, " +
+                ModConfig.UndoSplitKey.Value + " undo, " +
+                ModConfig.SkipSplitKey.Value + " skip, " +
+                ModConfig.QuickResetKey.Value + " quick reset. Change them in the BepInEx config.", _labelStyle);
+            GUILayout.Space(4f);
             GUILayout.Label(
                 "The floor timer starts when the elevator doors open on a generated floor and stops " +
                 "when FLOOR CLEARED appears. The total timer includes results and generation time " +
-                "between floors and stops at GAME OVER. Splits are appended to bonerooms-splits.txt " +
-                "in the BepInEx config folder.", _labelStyle);
+                "between floors and stops at GAME OVER. Splits are appended to bonerooms-splits.txt, " +
+                "PB and history live in bonerooms-runstats.json, both in the BepInEx config folder.", _labelStyle);
+            GUILayout.EndScrollView();
+        }
+
+        private void DrawSpeedrunToggle(string label, ConfigEntry<bool> entry)
+        {
+            bool value = GUILayout.Toggle(entry.Value, label, _toggleStyle);
+            if (value != entry.Value)
+            {
+                entry.Value = value;
+                TouchConfig();
+                FlushConfig();
+            }
         }
 
         /// <summary>
@@ -442,39 +654,116 @@ namespace BoneroomsSpeedrunMod
                 return;
             }
 
+            float scale = Mathf.Clamp(ModConfig.TimerScale.Value, 0.70f, 1.50f);
+            bool showMs = ModConfig.TimerShowMilliseconds.Value;
+
             // Overlay shows only the last N splits, the run can reach about 24 floors.
             int splitRows = ModConfig.TimerSplits.Value
                 ? Math.Min(TimerModule.Splits.Count, Math.Max(1, ModConfig.TimerSplitRows.Value))
                 : 0;
             int firstSplit = TimerModule.Splits.Count - splitRows;
-            float width = 230f;
+
+            bool showStamp = ModConfig.TimerShowStamp.Value;
+            bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb;
+            float width = 260f * scale;
             // Height from the actual line count with real padding, so the last split row
             // never sits on the panel edge or under the game HUD below it.
-            const float topPad = 6f;
-            const float totalRow = 26f;
-            const float floorRow = 22f;
-            const float splitRow = 18f;
-            const float bottomPad = 8f;
-            float height = topPad + totalRow + floorRow + splitRows * splitRow + bottomPad;
-            Rect rect = new Rect(Screen.width - width - 10f, 10f, width, height);
+            float topPad = 6f * scale;
+            float totalRow = 26f * scale;
+            float floorRow = 22f * scale;
+            float paceRow = showPace ? 18f * scale : 0f;
+            float splitRow = 18f * scale;
+            float stampRow = showStamp ? 16f * scale : 0f;
+            float bottomPad = 8f * scale;
+            float height = topPad + totalRow + floorRow + paceRow + splitRows * splitRow + stampRow + bottomPad;
+
+            int corner = Mathf.Clamp(ModConfig.TimerCorner.Value, 0, 3);
+            float rectX = corner == 1 || corner == 3 ? 10f : Screen.width - width - 10f;
+            float rectY = corner >= 2 ? Screen.height - height - 10f : 10f;
+            Rect rect = new Rect(rectX, rectY, width, height);
+
+            Color previousColor = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp(ModConfig.TimerOpacity.Value, 0.20f, 1f) / 0.65f);
             GUI.DrawTexture(rect, _overlayTexture);
+            GUI.color = previousColor;
 
-            float x = rect.x + 10f;
-            float innerWidth = width - 20f;
-            GUI.Label(new Rect(x, rect.y + topPad, innerWidth, totalRow),
-                TimerModule.Format(TimerModule.TotalSeconds), _timerTotalStyle);
-            GUI.Label(new Rect(x, rect.y + topPad + totalRow, innerWidth, floorRow),
+            _timerTotalStyle.fontSize = Mathf.RoundToInt(22f * scale);
+            _timerFloorStyle.fontSize = Mathf.RoundToInt(15f * scale);
+            _timerSplitStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerSplitAheadStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerSplitBehindStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerSplitGoldStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerStampStyle.fontSize = Mathf.RoundToInt(11f * scale);
+
+            float x = rect.x + 10f * scale;
+            float innerWidth = width - 20f * scale;
+            float y = rect.y + topPad;
+            GUI.Label(new Rect(x, y, innerWidth, totalRow),
+                TimerModule.Format(TimerModule.TotalSeconds, showMs), _timerTotalStyle);
+            y += totalRow;
+            GUI.Label(new Rect(x, y, innerWidth, floorRow),
                 "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
-                TimerModule.Format(TimerModule.FloorSeconds), _timerFloorStyle);
+                TimerModule.Format(TimerModule.FloorSeconds, showMs), _timerFloorStyle);
+            y += floorRow;
 
-            float splitY = rect.y + topPad + totalRow + floorRow;
+            if (showPace)
+            {
+                string paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds, showMs);
+                int paceFloor = TimerModule.Splits.Count > 0
+                    ? TimerModule.Splits[TimerModule.Splits.Count - 1].Floor
+                    : 0;
+                GUIStyle paceStyle = _timerSplitStyle;
+                if (paceFloor > 0
+                    && RunStats.TryGetPaceDelta(
+                        paceFloor, TimerModule.Splits[TimerModule.Splits.Count - 1].TotalSeconds,
+                        out double paceDelta))
+                {
+                    paceText += "   pace " + TimerModule.FormatDelta(paceDelta);
+                    paceStyle = paceDelta < 0d ? _timerSplitAheadStyle
+                        : paceDelta > 0d ? _timerSplitBehindStyle
+                        : _timerSplitStyle;
+                }
+
+                GUI.Label(new Rect(x, y, innerWidth, paceRow), paceText, paceStyle);
+                y += paceRow;
+            }
+
             for (int i = firstSplit; i < TimerModule.Splits.Count; i++)
             {
                 TimerModule.Split split = TimerModule.Splits[i];
-                GUI.Label(new Rect(x, splitY, innerWidth, splitRow),
-                    "Floor " + split.Floor + "   " + TimerModule.Format(split.FloorSeconds),
-                    _timerSplitStyle);
-                splitY += splitRow;
+                string line = "Floor " + split.Floor + "   " +
+                    TimerModule.Format(split.FloorSeconds, showMs);
+                if (split.Skipped)
+                {
+                    line += "   skipped";
+                }
+                else if (split.IsGold)
+                {
+                    line += "   GOLD";
+                }
+
+                if (split.HasDelta && ModConfig.TimerShowDelta.Value)
+                {
+                    line += "   " + TimerModule.FormatDelta(split.DeltaSeconds);
+                }
+
+                GUIStyle style = split.IsGold ? _timerSplitGoldStyle
+                    : split.HasDelta && split.DeltaSeconds < 0d ? _timerSplitAheadStyle
+                    : split.HasDelta && split.DeltaSeconds > 0d ? _timerSplitBehindStyle
+                    : _timerSplitStyle;
+                GUI.Label(new Rect(x, y, innerWidth, splitRow), line, style);
+                y += splitRow;
+            }
+
+            if (showStamp)
+            {
+                string stamp = "v" + PluginInfo.Version + " | " + PresetName() + " | LEGIT: ON";
+                if (ModConfig.TimerShowFps.Value)
+                {
+                    stamp += " | FPS " + _fpsText;
+                }
+
+                GUI.Label(new Rect(x, y, innerWidth, stampRow), stamp, _timerStampStyle);
             }
         }
 
@@ -670,6 +959,30 @@ namespace BoneroomsSpeedrunMod
             _timerSplitStyle.fontSize = 13;
             _timerSplitStyle.fontStyle = FontStyle.Bold;
             _timerSplitStyle.normal.textColor = new Color(0.85f, 0.88f, 0.92f, 1f);
+
+            _timerSplitAheadStyle = new GUIStyle(_timerSplitStyle);
+            _timerSplitAheadStyle.normal.textColor = LegitColor;
+
+            _timerSplitBehindStyle = new GUIStyle(_timerSplitStyle);
+            _timerSplitBehindStyle.normal.textColor = AccentColor;
+
+            _timerSplitGoldStyle = new GUIStyle(_timerSplitStyle);
+            _timerSplitGoldStyle.normal.textColor = new Color32(0xFF, 0xD7, 0x4D, 0xFF);
+
+            _timerStampStyle = new GUIStyle(GUI.skin.label);
+            _timerStampStyle.fontSize = 11;
+            _timerStampStyle.fontStyle = FontStyle.Bold;
+            _timerStampStyle.normal.textColor = MutedColor;
+
+            _splitAheadStyle = new GUIStyle(_labelStyle);
+            _splitAheadStyle.normal.textColor = LegitColor;
+
+            _splitBehindStyle = new GUIStyle(_labelStyle);
+            _splitBehindStyle.normal.textColor = AccentColor;
+
+            _splitGoldStyle = new GUIStyle(_labelStyle);
+            _splitGoldStyle.fontStyle = FontStyle.Bold;
+            _splitGoldStyle.normal.textColor = new Color32(0xFF, 0xD7, 0x4D, 0xFF);
         }
 
         private static Texture2D CreateColorTexture(Color color)

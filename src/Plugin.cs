@@ -11,7 +11,7 @@ namespace BoneroomsSpeedrunMod
     {
         internal const string Guid = "com.nevzery.bonerooms.speedrunmod";
         internal const string Name = "Bonerooms Speedrun Mod";
-        internal const string Version = "0.2.1";
+        internal const string Version = "0.3.0";
     }
 
     /// <summary>BepInEx entry point. Wiring only: behaviour lives in the modules.</summary>
@@ -29,6 +29,7 @@ namespace BoneroomsSpeedrunMod
             Log = Logger;
 
             ModConfig.Initialize(Config);
+            RunStats.Initialize();
 
             // IMGUI window and Insert hotkey. The component lives on the persistent BepInEx manager object.
             gameObject.AddComponent<ModMenuBehaviour>();

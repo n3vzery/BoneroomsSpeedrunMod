@@ -28,6 +28,16 @@ namespace BoneroomsSpeedrunMod
             internal int Floor;
             internal double FloorSeconds;
             internal double TotalSeconds;
+
+            /// <summary>Delta of the total against the PB split of the same floor, when known.</summary>
+            internal bool HasDelta;
+            internal double DeltaSeconds;
+
+            /// <summary>The floor beat its best segment.</summary>
+            internal bool IsGold;
+
+            /// <summary>Split was skipped by hand, the floor time is the moment of the skip.</summary>
+            internal bool Skipped;
         }
 
         private static readonly List<Split> SplitsList = new List<Split>();
@@ -40,6 +50,9 @@ namespace BoneroomsSpeedrunMod
         private static double _floorStartTime;
         private static double _finalTotalSeconds;
         private static double _lastFloorSeconds;
+        private static bool _lastRunWasNewPb;
+        private static double _lastRunPbDeltaSeconds;
+        private static bool _lastRunHasPbDelta;
 
         internal static IReadOnlyList<Split> Splits => SplitsList;
 
@@ -60,6 +73,14 @@ namespace BoneroomsSpeedrunMod
             _floorActive ? Time.realtimeSinceStartupAsDouble - _floorStartTime
             : _lastFloorSeconds;
 
+        /// <summary>The last finished run became the new PB.</summary>
+        internal static bool LastRunWasNewPb => _lastRunWasNewPb;
+
+        internal static bool LastRunHasPbDelta => _lastRunHasPbDelta;
+
+        /// <summary>Final total minus the PB total from before the run, negative means faster.</summary>
+        internal static double LastRunPbDeltaSeconds => _lastRunPbDeltaSeconds;
+
         /// <summary>Elevator doors start opening on a generated floor: the floor timer starts.</summary>
         internal static void OnFloorStarted(int floor)
         {
@@ -67,8 +88,16 @@ namespace BoneroomsSpeedrunMod
 
             // A fresh run always begins at floor 1. Also treat doors opening with no active run
             // (mod loaded mid-run, or after game over) as a new run so the total never goes stale.
-            if (floor <= 1 || !_runActive || _runFinished)
+            bool startsNewRun = floor <= 1 || !_runActive || _runFinished;
+            if (startsNewRun)
             {
+                if (!_runActive || _runFinished)
+                {
+                    RunStats.OnRunStarted();
+                }
+
+                _lastRunWasNewPb = false;
+                _lastRunHasPbDelta = false;
                 SplitsList.Clear();
                 _runActive = true;
                 _runFinished = false;
@@ -110,6 +139,7 @@ namespace BoneroomsSpeedrunMod
                 FloorSeconds = _lastFloorSeconds,
                 TotalSeconds = now - _runStartTime,
             };
+            RunStats.RegisterSplit(split);
             SplitsList.Add(split);
 
             SpeedrunModPlugin.Log.LogInfo(
@@ -135,14 +165,24 @@ namespace BoneroomsSpeedrunMod
 
             _runFinished = true;
             _finalTotalSeconds = now - _runStartTime;
+            bool hadPb = RunStats.HasPb && RunStats.PbFloorCount == SplitsList.Count;
+            double previousPbTotal = RunStats.PbTotalSeconds;
+            _lastRunWasNewPb = RunStats.OnRunFinished(SplitsList, _finalTotalSeconds, _currentFloor);
+            _lastRunHasPbDelta = hadPb;
+            _lastRunPbDeltaSeconds = hadPb ? _finalTotalSeconds - previousPbTotal : 0d;
             SpeedrunModPlugin.Log.LogInfo(
                 "Timer: game over on floor " + _currentFloor +
                 ", final total " + Format(_finalTotalSeconds) + ".");
         }
 
-        /// <summary>Manual reset from the menu. Clears the run and every split.</summary>
+        /// <summary>Manual reset from the menu or the quick reset hotkey. Clears run and splits.</summary>
         internal static void Reset()
         {
+            if (_runActive && !_runFinished && (SplitsList.Count > 0 || TotalSeconds > 5d))
+            {
+                RunStats.OnRunReset(SplitsList, TotalSeconds, _currentFloor);
+            }
+
             _runActive = false;
             _runFinished = false;
             _floorActive = false;
@@ -150,7 +190,149 @@ namespace BoneroomsSpeedrunMod
             _finalTotalSeconds = 0d;
             _lastFloorSeconds = 0d;
             SplitsList.Clear();
-            SpeedrunModPlugin.Log.LogInfo("Timer: reset from the menu.");
+            SpeedrunModPlugin.Log.LogInfo("Timer: reset by hand.");
+        }
+
+        /// <summary>
+        /// Manual split hotkey: finishes the current floor split right now. The later automatic
+        /// FLOOR CLEARED signal then finds no active floor and cannot double-save the split.
+        /// </summary>
+        internal static void ManualSplit()
+        {
+            if (!_floorActive)
+            {
+                return;
+            }
+
+            SpeedrunModPlugin.Log.LogInfo("Timer: manual split on floor " + _currentFloor + ".");
+            OnFloorCleared();
+        }
+
+        /// <summary>
+        /// Skip hotkey: records the current floor as skipped at this moment, so the split list stays
+        /// in floor order without pretending the floor was cleared.
+        /// </summary>
+        internal static void SkipSplit()
+        {
+            if (!_floorActive)
+            {
+                return;
+            }
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            _floorActive = false;
+            _lastFloorSeconds = now - _floorStartTime;
+            Split split = new Split
+            {
+                Floor = _currentFloor,
+                FloorSeconds = _lastFloorSeconds,
+                TotalSeconds = now - _runStartTime,
+                Skipped = true,
+            };
+            SplitsList.Add(split);
+            SpeedrunModPlugin.Log.LogInfo("Timer: floor " + split.Floor + " split skipped by hand.");
+        }
+
+        /// <summary>
+        /// Undo hotkey: removes the last split. When that split was the current floor and the next
+        /// floor has not started yet, the floor timer resumes from the split time, so an accidental
+        /// manual split costs nothing. Best segments and history are not rolled back.
+        /// </summary>
+        internal static void UndoSplit()
+        {
+            if (SplitsList.Count == 0)
+            {
+                return;
+            }
+
+            Split removed = SplitsList[SplitsList.Count - 1];
+            SplitsList.RemoveAt(SplitsList.Count - 1);
+            if (!_floorActive && !_runFinished && removed.Floor == _currentFloor)
+            {
+                _floorActive = true;
+                _floorStartTime = Time.realtimeSinceStartupAsDouble - removed.FloorSeconds;
+                _lastFloorSeconds = 0d;
+            }
+
+            SpeedrunModPlugin.Log.LogInfo("Timer: split for floor " + removed.Floor + " undone.");
+        }
+
+        /// <summary>Best floor time of the current run, 0 when no floor is finished.</summary>
+        internal static double BestFloorSeconds
+        {
+            get
+            {
+                double best = 0d;
+                foreach (Split split in SplitsList)
+                {
+                    if (!split.Skipped && (best <= 0d || split.FloorSeconds < best))
+                    {
+                        best = split.FloorSeconds;
+                    }
+                }
+
+                return best;
+            }
+        }
+
+        internal static double WorstFloorSeconds
+        {
+            get
+            {
+                double worst = 0d;
+                foreach (Split split in SplitsList)
+                {
+                    if (!split.Skipped && split.FloorSeconds > worst)
+                    {
+                        worst = split.FloorSeconds;
+                    }
+                }
+
+                return worst;
+            }
+        }
+
+        internal static double AverageFloorSeconds
+        {
+            get
+            {
+                double sum = 0d;
+                int count = 0;
+                foreach (Split split in SplitsList)
+                {
+                    if (!split.Skipped)
+                    {
+                        sum += split.FloorSeconds;
+                        count++;
+                    }
+                }
+
+                return count > 0 ? sum / count : 0d;
+            }
+        }
+
+        /// <summary>Plain text result for a speedrun.com submission comment.</summary>
+        internal static string BuildResultText()
+        {
+            System.Text.StringBuilder text = new System.Text.StringBuilder();
+            text.AppendLine("The Bonerooms run - " + Format(TotalSeconds));
+            text.AppendLine("Floors cleared: " + SplitsList.Count);
+            foreach (Split split in SplitsList)
+            {
+                text.AppendLine(
+                    "Floor " + split.Floor + ": " + Format(split.FloorSeconds) +
+                    " (total " + Format(split.TotalSeconds) + ")" +
+                    (split.Skipped ? " skipped" : string.Empty) +
+                    (split.IsGold ? " gold" : string.Empty));
+            }
+
+            if (_runFinished && _lastRunWasNewPb)
+            {
+                text.AppendLine("New PB.");
+            }
+
+            text.Append("Timed with Bonerooms Speedrun Mod v" + PluginInfo.Version + ", LEGIT: ON.");
+            return text.ToString();
         }
 
         /// <summary>mm:ss.mmm, or h:mm:ss.mmm past one hour.</summary>
@@ -172,6 +354,32 @@ namespace BoneroomsSpeedrunMod
 
             return span.Minutes.ToString("00", CultureInfo.InvariantCulture) + ":" +
                    span.Seconds.ToString("00", CultureInfo.InvariantCulture) + "." + millis;
+        }
+
+        /// <summary>Format with an optional milliseconds part, for the overlay setting.</summary>
+        internal static string Format(double seconds, bool showMilliseconds)
+        {
+            string text = Format(seconds);
+            if (showMilliseconds)
+            {
+                return text;
+            }
+
+            int dot = text.LastIndexOf('.');
+            return dot > 0 ? text.Substring(0, dot) : text;
+        }
+
+        /// <summary>Signed delta: -12.345, +1:02.345. Negative means ahead of PB.</summary>
+        internal static string FormatDelta(double seconds)
+        {
+            string sign = seconds < 0d ? "-" : "+";
+            double abs = Math.Abs(seconds);
+            if (abs < 60d)
+            {
+                return sign + abs.ToString("0.000", CultureInfo.InvariantCulture);
+            }
+
+            return sign + Format(abs);
         }
 
         private static void AppendSplitToFile(Split split)

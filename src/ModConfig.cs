@@ -47,6 +47,33 @@ namespace BoneroomsSpeedrunMod
         /// <summary>How many recent splits the overlay shows. The menu list stays full.</summary>
         internal static ConfigEntry<int> TimerSplitRows { get; private set; }
 
+        /// <summary>Timer overlay corner: 0 top-right, 1 top-left, 2 bottom-right, 3 bottom-left.</summary>
+        internal static ConfigEntry<int> TimerCorner { get; private set; }
+
+        internal static ConfigEntry<float> TimerScale { get; private set; }
+
+        internal static ConfigEntry<float> TimerOpacity { get; private set; }
+
+        internal static ConfigEntry<bool> TimerShowMilliseconds { get; private set; }
+
+        /// <summary>Adds the FPS value to the timer overlay stamp line.</summary>
+        internal static ConfigEntry<bool> TimerShowFps { get; private set; }
+
+        /// <summary>Per-floor delta against PB in the overlay, green ahead and red behind.</summary>
+        internal static ConfigEntry<bool> TimerShowDelta { get; private set; }
+
+        /// <summary>Verification stamp line: mod version, preset and LEGIT state.</summary>
+        internal static ConfigEntry<bool> TimerShowStamp { get; private set; }
+
+        /// <summary>Manual timer hotkeys, Input System key names such as F8. Insert stays the menu.</summary>
+        internal static ConfigEntry<string> SplitKey { get; private set; }
+
+        internal static ConfigEntry<string> UndoSplitKey { get; private set; }
+
+        internal static ConfigEntry<string> SkipSplitKey { get; private set; }
+
+        internal static ConfigEntry<string> QuickResetKey { get; private set; }
+
         /// <summary>Extra diagnostics in the BepInEx log.</summary>
         internal static ConfigEntry<bool> VerboseLogging { get; private set; }
 
@@ -156,6 +183,80 @@ namespace BoneroomsSpeedrunMod
                     "How many recent floor splits the timer overlay shows, 1 to 24. " +
                     "The Speedrun tab always lists every split.",
                     new AcceptableValueRange<int>(1, 24)));
+
+            TimerCorner = config.Bind(
+                "Speedrun",
+                "Timer Corner",
+                0,
+                new ConfigDescription(
+                    "Timer overlay corner: 0 top-right, 1 top-left, 2 bottom-right, 3 bottom-left.",
+                    new AcceptableValueList<int>(0, 1, 2, 3)));
+
+            TimerScale = config.Bind(
+                "Speedrun",
+                "Timer Scale",
+                1.00f,
+                new ConfigDescription(
+                    "Timer overlay size multiplier, 0.70 to 1.50.",
+                    new AcceptableValueRange<float>(0.70f, 1.50f)));
+
+            TimerOpacity = config.Bind(
+                "Speedrun",
+                "Timer Opacity",
+                0.65f,
+                new ConfigDescription(
+                    "Timer overlay panel opacity, 0.20 to 1.00. Text stays fully readable.",
+                    new AcceptableValueRange<float>(0.20f, 1.00f)));
+
+            TimerShowMilliseconds = config.Bind(
+                "Speedrun",
+                "Timer Milliseconds",
+                true,
+                "Show milliseconds in the timer overlay.");
+
+            TimerShowFps = config.Bind(
+                "Speedrun",
+                "Timer FPS",
+                false,
+                "Add the FPS value to the timer overlay stamp line.");
+
+            TimerShowDelta = config.Bind(
+                "Speedrun",
+                "Show PB Delta",
+                true,
+                "Show the per-floor delta against the personal best in the overlay splits, " +
+                "green when ahead, red when behind, gold for a best floor segment.");
+
+            TimerShowStamp = config.Bind(
+                "Speedrun",
+                "Verification Stamp",
+                true,
+                "Show mod version, graphics preset and LEGIT state in the timer overlay, " +
+                "so a run video proves which mod version timed it.");
+
+            SplitKey = config.Bind(
+                "Speedrun",
+                "Split Key",
+                "F8",
+                "Manual split hotkey, an Input System key name such as F8 or Numpad1. Empty disables it.");
+
+            UndoSplitKey = config.Bind(
+                "Speedrun",
+                "Undo Split Key",
+                "F7",
+                "Undo the last split. Empty disables it.");
+
+            SkipSplitKey = config.Bind(
+                "Speedrun",
+                "Skip Split Key",
+                "F10",
+                "Skip the current floor split. Empty disables it.");
+
+            QuickResetKey = config.Bind(
+                "Speedrun",
+                "Quick Reset Key",
+                "F6",
+                "Reset the timer run at once. Empty disables it.");
 
             VerboseLogging = config.Bind(
                 "General",

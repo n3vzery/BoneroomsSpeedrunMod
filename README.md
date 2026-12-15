@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal graphics and Potato Mode mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.1.0. It lowers the rendering cost of the game without touching gameplay, movement, physics, RNG, level generation or the timer.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.2.1: Potato Mode graphics options plus a double speedrun timer with floor splits. It lowers the rendering cost of the game and displays run timing without touching gameplay, movement, physics, RNG or level generation.
 
 ## Install
 
@@ -27,7 +27,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.1.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.2.1.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
@@ -60,7 +60,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 - Extra quality reductions: antialiasing and pixel lights off, a lower LOD bias, and soft particles off.
 - FPS overlay in the top-left corner showing FPS and frame time, updated four times per second, also while the menu is closed.
 - Fullbright as flat ambient light at 0.9 brightness. The game's moderators confirmed it is legit for runs. It is a separate toggle outside the master switch and the presets, off by default, and it restores the exact ambient mode and colour when switched off.
-- Double speedrun timer in the top-right corner (Speedrun tab in the menu): total run time on top, current floor time below it, finished floor splits listed under that. The floor timer starts when the elevator doors open on a generated floor and stops the moment FLOOR CLEARED appears; the split is saved and stays visible while the next floor timer runs from zero. The total timer includes results and generation time between floors and stops at GAME OVER. Splits are also appended to `bonerooms-splits.txt` in the BepInEx config folder. Display only, no gameplay changes.
+- Double speedrun timer in the top-right corner (Speedrun tab in the menu): total run time on top, current floor time below it, finished floor splits listed under that. The floor timer starts when the elevator doors open on a generated floor and stops the moment FLOOR CLEARED appears; the split is saved and stays visible while the next floor timer runs from zero. The total timer includes results and generation time between floors and stops at GAME OVER. Splits are also appended to `bonerooms-splits.txt` in the BepInEx config folder. A "Show last floors" slider (default 5, up to 24) controls how many recent splits the overlay lists, so long runs do not fill the screen; the menu always shows the full list. Display only, no gameplay changes.
 
 ## Presets
 

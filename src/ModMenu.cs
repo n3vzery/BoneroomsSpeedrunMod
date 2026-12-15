@@ -485,22 +485,21 @@ namespace BoneroomsSpeedrunMod
         {
             _speedrunScroll = GUILayout.BeginScrollView(_speedrunScroll);
             GUILayout.Label("CATEGORY", _sectionStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Category", _labelStyle, GUILayout.Width(70f));
+            if (GUILayout.Button("<", _buttonStyle, GUILayout.Width(36f), GUILayout.Height(26f)))
+            {
+                CategoryModule.Cycle(-1);
+            }
+
+            GUILayout.Label(CategoryModule.Selected.Name, _valueStyle);
+            if (GUILayout.Button(">", _buttonStyle, GUILayout.Width(36f), GUILayout.Height(26f)))
+            {
+                CategoryModule.Cycle(1);
+            }
+
+            GUILayout.EndHorizontal();
             GUILayout.Label("Timer stops on the category event.", _labelStyle);
-            string[] categoryLabels = new string[CategoryModule.All.Length];
-            for (int i = 0; i < CategoryModule.All.Length; i++)
-            {
-                categoryLabels[i] = CategoryModule.All[i].Name;
-            }
-
-            int pickedCategory = GUILayout.SelectionGrid(
-                CategoryModule.SelectedIndex, categoryLabels, 3, _buttonStyle,
-                GUILayout.Height(66f));
-            if (pickedCategory != CategoryModule.SelectedIndex)
-            {
-                CategoryModule.TrySelect(pickedCategory);
-            }
-
-            GUILayout.Label("Category: " + CategoryModule.Selected.Name + ".", _labelStyle);
             GUILayout.Space(8f);
 
             GUILayout.Label("SEED", _sectionStyle);
@@ -545,6 +544,7 @@ namespace BoneroomsSpeedrunMod
             DrawSpeedrunToggle("  Show PB Delta", ModConfig.TimerShowDelta);
             DrawSpeedrunToggle("  Verification Stamp", ModConfig.TimerShowStamp);
             DrawSpeedrunToggle("  FPS in Stamp", ModConfig.TimerShowFps);
+            DrawSpeedrunToggle("  Kill Toast", ModConfig.TimerKillToast);
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("Show last floors", _labelStyle, GUILayout.Width(110f));
@@ -1121,6 +1121,65 @@ namespace BoneroomsSpeedrunMod
             if (stampText != null)
             {
                 GUI.Label(new Rect(x, y, innerWidth, stampRow), stampText, stampStyle);
+            }
+
+            DrawKillToasts(rect, corner, scale);
+        }
+
+        /// <summary>
+        /// Kill and death toasts under the timer panel, aligned to its corner.
+        /// Each line lives 5 seconds and fades in the last half second.
+        /// </summary>
+        private void DrawKillToasts(Rect panel, int corner, float scale)
+        {
+            if (!ModConfig.TimerKillToast.Value)
+            {
+                return;
+            }
+
+            System.Collections.Generic.List<CategoryModule.Toast> toasts =
+                CategoryModule.ActiveToasts();
+            if (toasts.Count == 0)
+            {
+                return;
+            }
+
+            float sidePad = 10f * scale;
+            float rowHeight = 20f * scale;
+            float longest = 0f;
+            foreach (CategoryModule.Toast toast in toasts)
+            {
+                longest = Math.Max(longest, MeasureLine(toast.Text, _timerSplitStyle));
+            }
+
+            float maxWidth = Math.Max(120f, Screen.width - 20f);
+            float width = Math.Min(maxWidth, longest + sidePad * 2f);
+            bool leftSide = corner == 1 || corner == 3;
+            float toastX = leftSide ? panel.x : panel.x + panel.width - width;
+            toastX = Mathf.Clamp(toastX, 10f, Math.Max(10f, Screen.width - width - 10f));
+            float gap = 4f * scale;
+            float startY = corner >= 2
+                ? panel.y - gap - toasts.Count * rowHeight
+                : panel.y + panel.height + gap;
+            startY = Mathf.Clamp(
+                startY, 10f, Math.Max(10f, Screen.height - toasts.Count * rowHeight - 10f));
+
+            float now = Time.unscaledTime;
+            for (int i = 0; i < toasts.Count; i++)
+            {
+                float remaining = toasts[i].ExpiresAt - now;
+                float alpha = Mathf.Clamp01(remaining / 0.5f);
+                Rect row = new Rect(toastX, startY + i * rowHeight, width, rowHeight);
+                Color previous = GUI.color;
+                GUI.color = new Color(1f, 1f, 1f,
+                    alpha * Mathf.Clamp(ModConfig.TimerOpacity.Value, 0.20f, 1f) / 0.65f);
+                GUI.DrawTexture(row, _overlayTexture);
+                GUI.color = new Color(1f, 1f, 1f, alpha);
+                GUI.Label(
+                    new Rect(row.x + sidePad, row.y + 2f * scale,
+                        width - sidePad * 2f, rowHeight - 4f * scale),
+                    toasts[i].Text, _timerSplitStyle);
+                GUI.color = previous;
             }
         }
 

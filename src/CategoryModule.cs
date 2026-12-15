@@ -15,7 +15,8 @@ namespace BoneroomsSpeedrunMod
     /// Ghost, Boomba, Decoy, Jason, Listener. Plain Ghost is excluded on purpose.
     ///
     /// Kill detection polls the escape controller enemyList plus the separate
-    /// entity field every frame while a kill run is active. Every enemy class
+    /// entity field every frame while a run is active, for category finishes
+    /// and for kill toasts under the timer overlay. Every enemy class
     /// has a public State state field with a Dead value (verified in decomp;
     /// Listener has no isDead override, so state is the uniform signal). An
     /// enemy must be seen alive first, then Dead, so practice despawn (Kill All,
@@ -61,6 +62,50 @@ namespace BoneroomsSpeedrunMod
 
         internal static int SelectedIndex => _selectedIndex;
 
+        internal sealed class Toast
+        {
+            internal string Text;
+            internal float ExpiresAt;
+        }
+
+        private static readonly List<Toast> ToastList = new List<Toast>();
+        internal const float ToastSeconds = 5f;
+        internal const int ToastMax = 3;
+
+        private static readonly Dictionary<string, string> DisplayNames =
+            new Dictionary<string, string>
+            {
+                { "scrSkeleton", "Skeleton" },
+                { "scrSkelequin", "Skelequin" },
+                { "scrSkelephobiaGhost", "Skelephobia Ghost" },
+                { "scrGhost", "Ghost" },
+                { "scrBoomba", "Boomba" },
+                { "scrDecoy", "Decoy" },
+                { "scrJason", "Jason" },
+                { "scrListener", "Listener" },
+            };
+
+        internal static void AddToast(string text)
+        {
+            ToastList.Add(new Toast
+            {
+                Text = text,
+                ExpiresAt = Time.unscaledTime + ToastSeconds,
+            });
+            while (ToastList.Count > ToastMax)
+            {
+                ToastList.RemoveAt(0);
+            }
+        }
+
+        /// <summary>Live toasts, oldest first. Expired ones are pruned here.</summary>
+        internal static List<Toast> ActiveToasts()
+        {
+            float now = Time.unscaledTime;
+            ToastList.RemoveAll(toast => now >= toast.ExpiresAt);
+            return ToastList;
+        }
+
         internal static Category ByKey(string key)
         {
             foreach (Category category in All)
@@ -96,14 +141,32 @@ namespace BoneroomsSpeedrunMod
             SpeedrunModPlugin.Log.LogInfo("Category: selected " + Selected.Name + ".");
         }
 
+        /// <summary>Compact selector arrows: cycle with wrap, mid-run blocked.</summary>
+        internal static void Cycle(int delta)
+        {
+            int next = (_selectedIndex + delta) % All.Length;
+            if (next < 0)
+            {
+                next += All.Length;
+            }
+
+            TrySelect(next);
+        }
+
         internal static void OnRunStarted()
         {
             SeenAlive.Clear();
+            ToastList.Clear();
         }
 
         /// <summary>Any player died from anything. God mode blocks before this fires.</summary>
         internal static void OnPlayerDeath(ulong playerId)
         {
+            if (TimerModule.RunActive && !TimerModule.RunFinished)
+            {
+                AddToast("Died " + TimerModule.Format(TimerModule.TotalSeconds));
+            }
+
             if (TimerModule.RunCategoryKey == "death")
             {
                 TimerModule.FinishCategoryEvent("player " + playerId + " died");
@@ -118,10 +181,6 @@ namespace BoneroomsSpeedrunMod
             }
 
             Category category = ByKey(TimerModule.RunCategoryKey);
-            if (category.TargetType == null)
-            {
-                return;
-            }
 
             try
             {
@@ -172,10 +231,6 @@ namespace BoneroomsSpeedrunMod
             }
 
             Type type = enemy.GetType();
-            if (type.Name != category.TargetType)
-            {
-                return false;
-            }
 
             int id = RuntimeHelpers.GetHashCode(enemy);
             present.Add(id);
@@ -208,8 +263,18 @@ namespace BoneroomsSpeedrunMod
             }
 
             SeenAlive.Remove(id);
-            TimerModule.FinishCategoryEvent(category.TargetType + " died");
-            return true;
+            string display = DisplayNames.TryGetValue(type.Name, out string name)
+                ? name
+                : type.Name.StartsWith("scr") ? type.Name.Substring(3) : type.Name;
+            AddToast("Killed " + display + " " +
+                TimerModule.Format(TimerModule.TotalSeconds));
+            if (type.Name == category.TargetType)
+            {
+                TimerModule.FinishCategoryEvent(category.TargetType + " died");
+                return true;
+            }
+
+            return false;
         }
 
         private static object GetEscapeScript()

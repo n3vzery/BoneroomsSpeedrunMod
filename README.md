@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.7.2: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, seeded runs where one master seed gives everyone the same floors, plus a Practice mode with floor skip, give fuses, god mode, infinite sprint, fly, noclip, no monsters, restart floor with the same seed, teleport to fuse box and kill all monsters. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below. Menu help is one short line per function since 0.6.2.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.7.3: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, seeded runs where one master seed gives everyone the same floors, plus a Practice mode with floor skip, give fuses, god mode, infinite sprint, fly, noclip, no monsters, restart floor with the same seed, teleport to fuse box and kill all monsters. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below. Menu help is one short line per function since 0.6.2.
 
 ## Install
 
@@ -27,7 +27,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.7.2.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.7.3.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
@@ -85,7 +85,7 @@ The menu header always shows the seed state on every tab, including the live flo
 
 ## Categories
 
-The Speedrun tab CATEGORY section picks what stops the timer. Escape is the classic floor run. Kill categories stop the timer when the named enemy dies: Skeleton, Skelequin, Skelephobia Ghost, Boomba, Decoy, Jason, Listener. Death stops it when any player dies from anything. The timer starts at the floor 1 doors as usual, the overlay shows FINISHED with the final time, and the stamp names the category. Each category has its own PB and counters, split by seeded and random, and seeds are allowed in every category. Category change mid-run is blocked. Practice despawn never counts as a kill.
+The Speedrun tab CATEGORY selector cycles with arrow buttons and picks what stops the timer. Escape is the classic floor run. Kill categories stop the timer when the named enemy dies: Skeleton, Skelequin, Skelephobia Ghost, Boomba, Decoy, Jason, Listener. Death stops it when any player dies from anything. The timer starts at the floor 1 doors as usual, the overlay shows FINISHED with the final time, and the stamp names the category. Each category has its own PB and counters, split by seeded and random, and seeds are allowed in every category. Category change mid-run is blocked. Practice despawn never counts as a kill. Every enemy death and player death also shows a short toast under the timer overlay, for example `Killed Boomba 1:48.123` or `Died 1:48.123`, gone after 5 seconds, at most 3 stacked. The Kill Toast toggle in the Speedrun tab turns it off.
 
 ## Legit Only lock
 

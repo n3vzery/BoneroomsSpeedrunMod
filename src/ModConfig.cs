@@ -66,6 +66,8 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Verification stamp line: mod version, preset and LEGIT state.</summary>
         internal static ConfigEntry<bool> TimerShowStamp { get; private set; }
 
+        internal static ConfigEntry<bool> TimerKillToast { get; private set; }
+
         /// <summary>Manual timer hotkeys, Input System key names such as F8. Insert stays the menu.</summary>
         internal static ConfigEntry<string> SplitKey { get; private set; }
 
@@ -246,6 +248,13 @@ namespace BoneroomsSpeedrunMod
                 true,
                 "Show mod version, graphics preset and LEGIT state in the timer overlay, " +
                 "so a run video proves which mod version timed it.");
+
+            TimerKillToast = config.Bind(
+                "Speedrun",
+                "Kill Toast",
+                true,
+                "Show a short line under the timer overlay when an enemy or a player dies, " +
+                "for example Killed Boomba 1:48.123. Each line disappears after 5 seconds.");
 
             SplitKey = config.Bind(
                 "Speedrun",

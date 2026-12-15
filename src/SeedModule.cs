@@ -107,9 +107,19 @@ namespace BoneroomsSpeedrunMod
             }
         }
 
-        /// <summary>Apply a master seed. Host only while connected; mid-run latches LEGIT OFF.</summary>
+        /// <summary>
+        /// Apply a master seed. Host only while connected; mid-run latches LEGIT OFF,
+        /// unless Legit Only is on: then a mid-run change is blocked, seed unchanged.
+        /// </summary>
         internal static bool Apply(int masterSeed)
         {
+            if (PracticeModule.LegitOnly && IsMidRun())
+            {
+                PracticeModule.ShowMessage("Legit Only: seed locked mid-run.");
+                SpeedrunModPlugin.Log.LogInfo("Seed: apply blocked by Legit Only mid-run.");
+                return false;
+            }
+
             if (PracticeModule.IsConnectedClient())
             {
                 _active = false;
@@ -147,6 +157,13 @@ namespace BoneroomsSpeedrunMod
             }
 
             bool midRun = IsMidRun();
+            if (midRun && PracticeModule.LegitOnly)
+            {
+                PracticeModule.ShowMessage("Legit Only: seed locked mid-run.");
+                SpeedrunModPlugin.Log.LogInfo("Seed: clear blocked by Legit Only mid-run.");
+                return;
+            }
+
             _active = false;
             _displayAt = -10f;
             if (midRun)
@@ -171,6 +188,9 @@ namespace BoneroomsSpeedrunMod
         {
             return (TimerModule.RunActive && !TimerModule.RunFinished) || _floorOneGenerated;
         }
+
+        /// <summary>Run in progress for the Legit Only lock: timer running or floor 1 generated.</summary>
+        internal static bool MidRun => IsMidRun();
 
         /// <summary>Game over or manual reset: seed changes are free again.</summary>
         internal static void NotifyRunEnded()

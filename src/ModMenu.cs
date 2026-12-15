@@ -253,6 +253,18 @@ namespace BoneroomsSpeedrunMod
             // Mandatory seed display: visible on every tab, live floor seed included.
             GUILayout.Label(SeedModule.DisplayLine, _infoStyle);
 
+            // Legit Only lock at the top, visible on every tab. Seeds stay legit.
+            GUILayout.BeginHorizontal();
+            bool legitOnly = GUILayout.Toggle(
+                PracticeModule.LegitOnly, "  Legit Only", _toggleStyle, GUILayout.Width(110f));
+            if (legitOnly != PracticeModule.LegitOnly)
+            {
+                PracticeModule.SetLegitOnly(legitOnly);
+            }
+
+            GUILayout.Label("Practice locked, seeds allowed.", _labelStyle);
+            GUILayout.EndHorizontal();
+
             _activeTab = GUILayout.Toolbar(_activeTab, TabNames, _buttonStyle, GUILayout.Height(24f));
             GUILayout.Space(8f);
 
@@ -604,9 +616,13 @@ namespace BoneroomsSpeedrunMod
                 GUILayout.Space(8f);
                 GUILayout.Label("RUN SUMMARY", _sectionStyle);
                 GUILayout.Label("Total   " + TimerModule.Format(TimerModule.TotalSeconds), _labelStyle);
-                if (TimerModule.RunSeeded)
+                GUILayout.Label(
+                    TimerModule.RunSeeded
+                        ? "Seed   " + TimerModule.RunMasterSeed
+                        : "Seed   random", _labelStyle);
+                if (TimerModule.RunLegitOnly)
                 {
-                    GUILayout.Label("Seed   " + TimerModule.RunMasterSeed, _labelStyle);
+                    GUILayout.Label("Legit Only   practice locked", _labelStyle);
                 }
                 GUILayout.Label(
                     "Best floor   " + TimerModule.Format(TimerModule.BestFloorSeconds) +
@@ -715,11 +731,17 @@ namespace BoneroomsSpeedrunMod
             _practiceScroll = GUILayout.BeginScrollView(_practiceScroll);
             GUILayout.Label("PRACTICE", _sectionStyle);
             GUILayout.Label(
-                PracticeModule.LegitOff
-                    ? "LEGIT: OFF latched. PB safe. Restart game to clear."
-                    : "Any practice tool latches LEGIT: OFF. PB stays safe.",
+                PracticeModule.LegitOnly
+                    ? "Legit Only: practice locked, seeds allowed."
+                    : PracticeModule.LegitOff
+                        ? "LEGIT: OFF latched. PB safe. Restart game to clear."
+                        : "Any practice tool latches LEGIT: OFF. PB stays safe.",
                 PracticeModule.LegitOff ? _legitOffStyle : _labelStyle);
             GUILayout.Space(6f);
+
+            // Greyed out under Legit Only; the action-level guard in
+            // PracticeModule is authoritative, hotkeys included.
+            GUI.enabled = !PracticeModule.LegitOnly;
 
             if (GUILayout.Button(
                     "Skip Floor (" + ModConfig.PracticeSkipKey.Value + ")", _buttonStyle, GUILayout.Height(30f)))
@@ -828,6 +850,8 @@ namespace BoneroomsSpeedrunMod
                 PracticeModule.SetNoMonsters(noMonsters);
             }
             GUILayout.Label("No spawns while on, host only.", _labelStyle);
+
+            GUI.enabled = true;
 
             string message = PracticeModule.Message;
             if (message != null)
@@ -955,7 +979,10 @@ namespace BoneroomsSpeedrunMod
             {
                 string stamp = "v" + PluginInfo.Version + " | " + PresetName() +
                     (PracticeModule.LegitOff ? " | LEGIT: OFF" : " | LEGIT: ON") +
-                    (TimerModule.RunSeeded ? " | SEED " + TimerModule.RunMasterSeed : string.Empty) +
+                    (PracticeModule.LegitOnly ? " | LEGIT ONLY" : string.Empty) +
+                    (TimerModule.RunSeeded
+                        ? " | SEED " + TimerModule.RunMasterSeed
+                        : " | SEED random") +
                     PracticeModule.ActiveFlags;
                 if (ModConfig.TimerShowFps.Value)
                 {

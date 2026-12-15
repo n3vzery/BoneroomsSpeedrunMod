@@ -32,6 +32,7 @@ namespace BoneroomsSpeedrunMod
         private const float MessageSeconds = 6f;
 
         private static bool _legitOff;
+        private static bool _legitOnly;
         private static bool _busy;
         private static float _busySince;
         private static bool _pending;
@@ -85,6 +86,86 @@ namespace BoneroomsSpeedrunMod
         /// </summary>
         internal static bool LegitOff => _legitOff;
 
+        /// <summary>
+        /// Legit Only lock. Default off every launch, never persisted. While on, every
+        /// practice action is blocked at the action level and seeds stay legit. It can
+        /// only be switched on while LEGIT is still ON, and switched off only between
+        /// runs, so a locked run cannot unlock practice halfway through.
+        /// </summary>
+        internal static bool LegitOnly => _legitOnly;
+
+        internal static void SetLegitOnly(bool on)
+        {
+            if (on == _legitOnly) return;
+            if (on)
+            {
+                if (_legitOff)
+                {
+                    SetMessage("Legit Only: restart the game first.");
+                    SpeedrunModPlugin.Log.LogInfo(
+                        "Legit Only: enable refused, LEGIT already latched OFF.");
+                    return;
+                }
+
+                // Defensive: active practice toggles imply the latch above, so this is
+                // unreachable in normal flow. Force them off with restore anyway, so the
+                // lock never coexists with a live practice effect.
+                _godMode = false;
+                _infiniteSprint = false;
+                _fly = false;
+                _noclip = false;
+                if (_noMonsters)
+                {
+                    _noMonsters = false;
+                    try
+                    {
+                        object escape = GetEscapeScript();
+                        if (escape != null)
+                        {
+                            CachedField(escape.GetType(), "enemySpawnTime")
+                                ?.SetValue(escape, 1800f);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Warn("legitonly-nomob", "Legit Only: spawn timer restore failed: " + ex.Message);
+                    }
+                }
+
+                ApplyFlightState();
+                _legitOnly = true;
+                TimerModule.MarkLegitOnlyRun();
+                SetMessage("Legit Only on. Practice locked, seeds allowed.");
+                SpeedrunModPlugin.Log.LogInfo("Legit Only: on, practice locked, seeds allowed.");
+            }
+            else
+            {
+                if (SeedModule.MidRun)
+                {
+                    SetMessage("Legit Only: locked until run ends.");
+                    SpeedrunModPlugin.Log.LogInfo(
+                        "Legit Only: disable refused mid-run.");
+                    return;
+                }
+
+                _legitOnly = false;
+                SetMessage("Legit Only off. Practice unlocked.");
+                SpeedrunModPlugin.Log.LogInfo("Legit Only: off between runs.");
+            }
+        }
+
+        /// <summary>
+        /// Action-level practice guard for the Legit Only lock. A blocked attempt
+        /// changes nothing and does not latch LEGIT: OFF.
+        /// </summary>
+        private static bool BlockedByLegitOnly()
+        {
+            if (!_legitOnly) return false;
+            SetMessage("Legit Only: practice locked.");
+            SpeedrunModPlugin.Log.LogInfo("Legit Only: practice action blocked.");
+            return true;
+        }
+
         internal static bool Busy => _busy || _pending;
 
         /// <summary>Practice god mode. Default off every launch, never persisted on.</summary>
@@ -120,6 +201,7 @@ namespace BoneroomsSpeedrunMod
         internal static void SetGodMode(bool on)
         {
             if (on == _godMode) return;
+            if (on && BlockedByLegitOnly()) return;
             _godMode = on;
             if (on)
             {
@@ -136,6 +218,7 @@ namespace BoneroomsSpeedrunMod
         internal static void SetInfiniteSprint(bool on)
         {
             if (on == _infiniteSprint) return;
+            if (on && BlockedByLegitOnly()) return;
             _infiniteSprint = on;
             if (on)
             {
@@ -165,6 +248,7 @@ namespace BoneroomsSpeedrunMod
         internal static void SetFly(bool on)
         {
             if (on == _fly) return;
+            if (on && BlockedByLegitOnly()) return;
             if (on && EnsureLocalPlayer() == null)
             {
                 // Nothing to fly with, so nothing happened and LEGIT stays as it was.
@@ -202,6 +286,7 @@ namespace BoneroomsSpeedrunMod
         internal static void SetNoclip(bool on)
         {
             if (on == _noclip) return;
+            if (on && BlockedByLegitOnly()) return;
             if (on && EnsureLocalPlayer() == null)
             {
                 SetMessage("Practice noclip: no active session.");
@@ -480,6 +565,7 @@ namespace BoneroomsSpeedrunMod
         internal static void SetNoMonsters(bool on)
         {
             if (on == _noMonsters) return;
+            if (on && BlockedByLegitOnly()) return;
             if (on)
             {
                 object escape = GetEscapeScript();
@@ -531,6 +617,7 @@ namespace BoneroomsSpeedrunMod
         /// </summary>
         internal static void KillAllMonsters()
         {
+            if (BlockedByLegitOnly()) return;
             object escape = GetEscapeScript();
             if (escape == null)
             {
@@ -624,6 +711,7 @@ namespace BoneroomsSpeedrunMod
         /// </summary>
         internal static void TeleportToFuseBox()
         {
+            if (BlockedByLegitOnly()) return;
             try
             {
                 object escape = GetEscapeScript();
@@ -683,6 +771,7 @@ namespace BoneroomsSpeedrunMod
         /// </summary>
         internal static void RestartFloor()
         {
+            if (BlockedByLegitOnly()) return;
             object escape = GetEscapeScript();
             if (escape == null)
             {
@@ -775,6 +864,7 @@ namespace BoneroomsSpeedrunMod
         /// </summary>
         internal static void GiveFuses()
         {
+            if (BlockedByLegitOnly()) return;
             object escape = GetEscapeScript();
             if (escape == null)
             {
@@ -945,6 +1035,7 @@ namespace BoneroomsSpeedrunMod
 
         private static void RequestSkip(int targetFloor, bool sameSeed = false)
         {
+            if (BlockedByLegitOnly()) return;
             if (Busy)
             {
                 SetMessage("Practice skip: floor is already regenerating.");

@@ -54,6 +54,7 @@ namespace BoneroomsSpeedrunMod
         private static double _finalTotalSeconds;
         private static double _lastFloorSeconds;
         private static bool _runSeeded;
+        private static bool _runLegitOnly;
         private static int _runMasterSeed;
         private static bool _lastRunWasNewPb;
         private static double _lastRunPbDeltaSeconds;
@@ -71,6 +72,18 @@ namespace BoneroomsSpeedrunMod
         internal static bool RunSeeded => _runSeeded;
 
         internal static int RunMasterSeed => _runMasterSeed;
+
+        /// <summary>Legit Only snapshot of the current or last run.</summary>
+        internal static bool RunLegitOnly => _runLegitOnly;
+
+        /// <summary>Legit Only switched on during a run: the run counts as locked.</summary>
+        internal static void MarkLegitOnlyRun()
+        {
+            if (_runActive && !_runFinished)
+            {
+                _runLegitOnly = true;
+            }
+        }
 
         internal static int CurrentFloor => _currentFloor;
 
@@ -104,6 +117,7 @@ namespace BoneroomsSpeedrunMod
             {
                 _runSeeded = SeedModule.Active;
                 _runMasterSeed = SeedModule.MasterSeed;
+                _runLegitOnly = PracticeModule.LegitOnly;
                 if ((!_runActive || _runFinished) && !PracticeModule.LegitOff)
                 {
                     RunStats.OnRunStarted(_runSeeded);
@@ -393,9 +407,16 @@ namespace BoneroomsSpeedrunMod
                 text.AppendLine("New PB.");
             }
 
-            if (_runSeeded)
+            // Seed is always reported, random included. Before a run starts the
+            // live seed state is reported instead of the last run snapshot.
+            bool seeded = _runActive || _runFinished ? _runSeeded : SeedModule.Active;
+            int masterSeed = _runActive || _runFinished ? _runMasterSeed : SeedModule.MasterSeed;
+            text.AppendLine(seeded
+                ? "Seed: " + masterSeed + " (seeded run)."
+                : "Seed: random.");
+            if (_runLegitOnly || PracticeModule.LegitOnly)
             {
-                text.AppendLine("Seed: " + _runMasterSeed + " (seeded run).");
+                text.AppendLine("Legit Only: practice locked, seeds allowed.");
             }
 
             text.Append(

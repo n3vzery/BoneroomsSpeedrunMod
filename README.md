@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.3.1: Potato Mode graphics options plus a double speedrun timer with floor splits, personal best deltas and run history. It lowers the rendering cost of the game and displays run timing without touching gameplay, movement, physics, RNG or level generation.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.4.0: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a host-only Practice mode with floor skip. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below.
 
 ## Install
 
@@ -23,11 +23,11 @@ If the game is not in a default Steam location, pass the path to the game folder
 & ([scriptblock]::Create((irm "https://raw.githubusercontent.com/n3vzery/BoneroomsSpeedrunMod/main/install.ps1"))) -GamePath "D:\SteamLibrary\steamapps\common\The Bonerooms"
 ```
 
-Launch the game and press Insert. The mod menu opens with the FPS counter and a static `LEGIT: ON` indicator in its header. Potato Mode and Fullbright are off until you switch them on.
+Launch the game and press Insert. The mod menu opens with the FPS counter and a `LEGIT: ON` indicator in its header. Potato Mode and Fullbright are off until you switch them on.
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.3.1.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.4.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
@@ -65,6 +65,13 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 - Manual timer hotkeys, configurable in the BepInEx config: F8 split, F7 undo split, F10 skip split, F6 quick reset. Insert still opens the menu. Undo after an accidental manual split resumes the floor timer from the split time.
 - Verification stamp in the timer overlay: mod version, graphics preset and LEGIT: ON, so a run video proves which mod version timed it. Overlay corner, scale, panel opacity and FPS in the stamp are configurable in the Speedrun tab. Milliseconds are always shown in the timer and cannot be turned off. The overlay corner buttons match the screen sides: Top-Left and Bottom-Left on the left, Top-Right and Bottom-Right on the right.
 - Copy Result button puts a plain text run summary on the clipboard for a speedrun.com submission comment. Export LiveSplit writes `bonerooms-livesplit.lss` with PB splits and best segments into the BepInEx config folder.
+- Practice tab with floor skip and jump to floor 1-24, host only. F9 skips a floor while the menu is closed, configurable in the BepInEx config Practice section. You are teleported into the elevator first, then the game generates the next floor. A client gets a host only message and nothing happens.
+
+## Practice mode and LEGIT: OFF
+
+Skip Floor and Jump to Floor live in the Practice tab and work only for the host, because the game floor transition is server only. Using either one latches LEGIT: OFF in the menu header and the timer stamp, in red, until the game restarts. Reset Timer does not clear it, and a new session in the same game process stays LEGIT: OFF.
+
+A practice session never updates the PB, best segments, counters or history. The skipped floor split is marked skipped and practice with no delta and no gold, the total timer keeps running for pacing, and the next floor timer starts when its doors open. Copy Result says LEGIT: OFF (practice) for such a session.
 
 ## Presets
 

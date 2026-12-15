@@ -75,6 +75,9 @@ namespace BoneroomsSpeedrunMod
 
         internal static ConfigEntry<string> QuickResetKey { get; private set; }
 
+        /// <summary>Practice floor skip hotkey, host only. Using it latches LEGIT: OFF.</summary>
+        internal static ConfigEntry<string> PracticeSkipKey { get; private set; }
+
         /// <summary>Extra diagnostics in the BepInEx log.</summary>
         internal static ConfigEntry<bool> VerboseLogging { get; private set; }
 
@@ -258,6 +261,13 @@ namespace BoneroomsSpeedrunMod
                 "Quick Reset Key",
                 "F6",
                 "Reset the timer run at once. Empty disables it.");
+
+            PracticeSkipKey = config.Bind(
+                "Practice",
+                "Skip Floor Key",
+                "F9",
+                "Practice floor skip hotkey, host only. Empty disables it. " +
+                "Using it latches LEGIT: OFF until the game restarts.");
 
             VerboseLogging = config.Bind(
                 "General",

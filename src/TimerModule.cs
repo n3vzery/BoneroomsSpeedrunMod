@@ -38,6 +38,9 @@ namespace BoneroomsSpeedrunMod
 
             /// <summary>Split was skipped by hand, the floor time is the moment of the skip.</summary>
             internal bool Skipped;
+
+            /// <summary>Split belongs to a LEGIT: OFF practice session. Never feeds PB or best segments.</summary>
+            internal bool Practice;
         }
 
         private static readonly List<Split> SplitsList = new List<Split>();
@@ -84,6 +87,7 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Elevator doors start opening on a generated floor: the floor timer starts.</summary>
         internal static void OnFloorStarted(int floor)
         {
+            PracticeModule.NotifyFloorStarted();
             double now = Time.realtimeSinceStartupAsDouble;
 
             // A fresh run always begins at floor 1. Also treat doors opening with no active run
@@ -91,7 +95,7 @@ namespace BoneroomsSpeedrunMod
             bool startsNewRun = floor <= 1 || !_runActive || _runFinished;
             if (startsNewRun)
             {
-                if (!_runActive || _runFinished)
+                if ((!_runActive || _runFinished) && !PracticeModule.LegitOff)
                 {
                     RunStats.OnRunStarted();
                 }
@@ -138,8 +142,12 @@ namespace BoneroomsSpeedrunMod
                 Floor = _currentFloor,
                 FloorSeconds = _lastFloorSeconds,
                 TotalSeconds = now - _runStartTime,
+                Practice = PracticeModule.LegitOff,
             };
-            RunStats.RegisterSplit(split);
+            if (!split.Practice)
+            {
+                RunStats.RegisterSplit(split);
+            }
             SplitsList.Add(split);
 
             SpeedrunModPlugin.Log.LogInfo(
@@ -165,6 +173,17 @@ namespace BoneroomsSpeedrunMod
 
             _runFinished = true;
             _finalTotalSeconds = now - _runStartTime;
+            if (PracticeModule.LegitOff)
+            {
+                // Practice sessions never touch PB, best segments, counters or history.
+                _lastRunWasNewPb = false;
+                _lastRunHasPbDelta = false;
+                SpeedrunModPlugin.Log.LogInfo(
+                    "Timer: practice game over on floor " + _currentFloor +
+                    ", final total " + Format(_finalTotalSeconds) + ", stats untouched.");
+                return;
+            }
+
             bool hadPb = RunStats.HasPb && RunStats.PbFloorCount == SplitsList.Count;
             double previousPbTotal = RunStats.PbTotalSeconds;
             _lastRunWasNewPb = RunStats.OnRunFinished(SplitsList, _finalTotalSeconds, _currentFloor);
@@ -178,7 +197,7 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Manual reset from the menu or the quick reset hotkey. Clears run and splits.</summary>
         internal static void Reset()
         {
-            if (_runActive && !_runFinished && (SplitsList.Count > 0 || TotalSeconds > 5d))
+            if (!PracticeModule.LegitOff && _runActive && !_runFinished && (SplitsList.Count > 0 || TotalSeconds > 5d))
             {
                 RunStats.OnRunReset(SplitsList, TotalSeconds, _currentFloor);
             }
@@ -231,6 +250,33 @@ namespace BoneroomsSpeedrunMod
             };
             SplitsList.Add(split);
             SpeedrunModPlugin.Log.LogInfo("Timer: floor " + split.Floor + " split skipped by hand.");
+        }
+
+        /// <summary>
+        /// Practice floor skip: the current floor split is recorded as skipped and practice, with
+        /// no delta, no gold and no stats. The total timer keeps running for pacing, the next
+        /// floor timer starts when its doors open as usual.
+        /// </summary>
+        internal static void OnPracticeSkip()
+        {
+            if (!_floorActive)
+            {
+                return;
+            }
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            _floorActive = false;
+            _lastFloorSeconds = now - _floorStartTime;
+            Split split = new Split
+            {
+                Floor = _currentFloor,
+                FloorSeconds = _lastFloorSeconds,
+                TotalSeconds = _runActive ? now - _runStartTime : 0d,
+                Skipped = true,
+                Practice = true,
+            };
+            SplitsList.Add(split);
+            SpeedrunModPlugin.Log.LogInfo("Timer: floor " + split.Floor + " skipped in practice.");
         }
 
         /// <summary>
@@ -323,6 +369,7 @@ namespace BoneroomsSpeedrunMod
                     "Floor " + split.Floor + ": " + Format(split.FloorSeconds) +
                     " (total " + Format(split.TotalSeconds) + ")" +
                     (split.Skipped ? " skipped" : string.Empty) +
+                    (split.Practice ? " practice" : string.Empty) +
                     (split.IsGold ? " gold" : string.Empty));
             }
 
@@ -331,7 +378,9 @@ namespace BoneroomsSpeedrunMod
                 text.AppendLine("New PB.");
             }
 
-            text.Append("Timed with Bonerooms Speedrun Mod v" + PluginInfo.Version + ", LEGIT: ON.");
+            text.Append(
+                "Timed with Bonerooms Speedrun Mod v" + PluginInfo.Version +
+                (PracticeModule.LegitOff ? ", LEGIT: OFF (practice)." : ", LEGIT: ON."));
             return text.ToString();
         }
 

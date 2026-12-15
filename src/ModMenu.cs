@@ -15,7 +15,7 @@ namespace BoneroomsSpeedrunMod
         private const float ToggleDebounceSeconds = 0.25f;
         private const float FpsSampleSeconds = 0.25f;
 
-        private static readonly string[] TabNames = { "Graphics", "Speedrun" };
+        private static readonly string[] TabNames = { "Graphics", "Speedrun", "Practice" };
         private static readonly string[] FpsCapLabels = { "Unlimited", "60", "120", "144", "240" };
         // Button grid order matches the screen: left column is left, right column is right.
         // Values map back to the stored config corner so existing configs keep their corner:
@@ -65,6 +65,9 @@ namespace BoneroomsSpeedrunMod
         private GUIStyle _titleStyle;
         private GUIStyle _infoStyle;
         private GUIStyle _legitStyle;
+        private GUIStyle _legitOffStyle;
+        private int _practiceTargetFloor = 10;
+        private Vector2 _practiceScroll;
         private GUIStyle _sectionStyle;
         private GUIStyle _labelStyle;
         private GUIStyle _valueStyle;
@@ -146,8 +149,13 @@ namespace BoneroomsSpeedrunMod
                 {
                     TimerModule.Reset();
                 }
+                else if (WasPressed(keyboard, ModConfig.PracticeSkipKey.Value))
+                {
+                    PracticeModule.SkipFloor();
+                }
             }
 
+            PracticeModule.Tick();
             UpdateFpsSample();
             FlushConfigIfDue();
         }
@@ -223,7 +231,9 @@ namespace BoneroomsSpeedrunMod
             GUILayout.FlexibleSpace();
             GUILayout.Label("FPS " + _fpsText, _infoStyle);
             GUILayout.Space(10f);
-            GUILayout.Label("LEGIT: ON", _legitStyle);
+            GUILayout.Label(
+                PracticeModule.LegitOff ? "LEGIT: OFF" : "LEGIT: ON",
+                PracticeModule.LegitOff ? _legitOffStyle : _legitStyle);
             GUILayout.EndHorizontal();
 
             DrawAccentLine();
@@ -235,9 +245,13 @@ namespace BoneroomsSpeedrunMod
             {
                 DrawGraphicsTab();
             }
-            else
+            else if (_activeTab == 1)
             {
                 DrawSpeedrunTab();
+            }
+            else
+            {
+                DrawPracticeTab();
             }
 
             GUILayout.FlexibleSpace();
@@ -570,6 +584,11 @@ namespace BoneroomsSpeedrunMod
                     {
                         line += "   skipped";
                     }
+
+                    if (split.Practice)
+                    {
+                        line += "   practice";
+                    }
                     else if (split.IsGold)
                     {
                         line += "   GOLD";
@@ -637,6 +656,61 @@ namespace BoneroomsSpeedrunMod
             GUILayout.EndScrollView();
         }
 
+
+        private void DrawPracticeTab()
+        {
+            _practiceScroll = GUILayout.BeginScrollView(_practiceScroll);
+            GUILayout.Label("PRACTICE - HOST ONLY", _sectionStyle);
+            GUILayout.Space(4f);
+            GUILayout.Label(
+                "Floor skip and jump use the game floor transition. Only the host can do this, " +
+                "a client gets a host only message and nothing happens. You are teleported into " +
+                "the elevator first, then the next floor generates.", _labelStyle);
+            GUILayout.Space(6f);
+            GUILayout.Label(
+                PracticeModule.LegitOff
+                    ? "LEGIT: OFF is latched. PB, best segments and history are not updated. " +
+                      "Restart the game to get LEGIT: ON back. Reset Timer does not clear it."
+                    : "Using skip or jump latches LEGIT: OFF until the game restarts. " +
+                      "PB, best segments and history are not updated by a practice session.",
+                PracticeModule.LegitOff ? _legitOffStyle : _labelStyle);
+            GUILayout.Space(10f);
+
+            if (GUILayout.Button(
+                    "Skip Floor (" + ModConfig.PracticeSkipKey.Value + ")", _buttonStyle, GUILayout.Height(30f)))
+            {
+                PracticeModule.SkipFloor();
+            }
+
+            GUILayout.Space(10f);
+            GUILayout.Label("JUMP TO FLOOR", _sectionStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Floor", _labelStyle, GUILayout.Width(110f));
+            float targetSlider = GUILayout.HorizontalSlider(_practiceTargetFloor, 1f, 24f);
+            _practiceTargetFloor = Mathf.Clamp(Mathf.RoundToInt(targetSlider), 1, 24);
+            GUILayout.Label(_practiceTargetFloor.ToString(), _valueStyle, GUILayout.Width(44f));
+            GUILayout.EndHorizontal();
+
+            if (GUILayout.Button("Jump to Floor " + _practiceTargetFloor, _buttonStyle, GUILayout.Height(30f)))
+            {
+                PracticeModule.JumpToFloor(_practiceTargetFloor);
+            }
+
+            string message = PracticeModule.Message;
+            if (message != null)
+            {
+                GUILayout.Space(10f);
+                GUILayout.Label(message, _valueStyle);
+            }
+
+            GUILayout.Space(10f);
+            GUILayout.Label(
+                "The skipped floor split is marked skipped and practice, with no delta and no gold. " +
+                "The total timer keeps running for pacing and the next floor timer starts when its " +
+                "doors open. Change the skip hotkey in the BepInEx config, Practice section.", _labelStyle);
+            GUILayout.EndScrollView();
+        }
+
         private void DrawSpeedrunToggle(string label, ConfigEntry<bool> entry)
         {
             bool value = GUILayout.Toggle(entry.Value, label, _toggleStyle);
@@ -667,8 +741,8 @@ namespace BoneroomsSpeedrunMod
                 : 0;
             int firstSplit = TimerModule.Splits.Count - splitRows;
 
-            bool showStamp = ModConfig.TimerShowStamp.Value;
-            bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb;
+            bool showStamp = ModConfig.TimerShowStamp.Value || PracticeModule.Message != null;
+            bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb && !PracticeModule.LegitOff;
             float width = 260f * scale;
             // Height from the actual line count with real padding, so the last split row
             // never sits on the panel edge or under the game HUD below it.
@@ -741,6 +815,11 @@ namespace BoneroomsSpeedrunMod
                 {
                     line += "   skipped";
                 }
+
+                if (split.Practice)
+                {
+                    line += "   practice";
+                }
                 else if (split.IsGold)
                 {
                     line += "   GOLD";
@@ -761,13 +840,18 @@ namespace BoneroomsSpeedrunMod
 
             if (showStamp)
             {
-                string stamp = "v" + PluginInfo.Version + " | " + PresetName() + " | LEGIT: ON";
+                string stamp = "v" + PluginInfo.Version + " | " + PresetName() +
+                    (PracticeModule.LegitOff ? " | LEGIT: OFF" : " | LEGIT: ON");
                 if (ModConfig.TimerShowFps.Value)
                 {
                     stamp += " | FPS " + _fpsText;
                 }
 
-                GUI.Label(new Rect(x, y, innerWidth, stampRow), stamp, _timerStampStyle);
+                string message = PracticeModule.Message;
+                GUI.Label(
+                    new Rect(x, y, innerWidth, stampRow),
+                    message ?? stamp,
+                    PracticeModule.LegitOff ? _timerSplitBehindStyle : _timerStampStyle);
             }
         }
 
@@ -906,6 +990,9 @@ namespace BoneroomsSpeedrunMod
             _legitStyle.fontSize = 12;
             _legitStyle.fontStyle = FontStyle.Bold;
             _legitStyle.normal.textColor = LegitColor;
+
+            _legitOffStyle = new GUIStyle(_legitStyle);
+            _legitOffStyle.normal.textColor = AccentColor;
 
             _sectionStyle = new GUIStyle(GUI.skin.label);
             _sectionStyle.fontSize = 10;

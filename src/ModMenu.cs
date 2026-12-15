@@ -382,6 +382,19 @@ namespace BoneroomsSpeedrunMod
                 FlushConfig();
             }
 
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Show last floors", _labelStyle, GUILayout.Width(110f));
+            float rowsSlider = GUILayout.HorizontalSlider(ModConfig.TimerSplitRows.Value, 1f, 24f);
+            int rows = Mathf.RoundToInt(rowsSlider);
+            GUILayout.Label(rows.ToString(), _valueStyle, GUILayout.Width(44f));
+            GUILayout.EndHorizontal();
+
+            if (rows != ModConfig.TimerSplitRows.Value)
+            {
+                ModConfig.TimerSplitRows.Value = rows;
+                TouchConfig();
+            }
+
             GUILayout.Space(8f);
             GUILayout.Label("TOTAL   " + TimerModule.Format(TimerModule.TotalSeconds), _labelStyle);
             GUILayout.Label(
@@ -429,7 +442,11 @@ namespace BoneroomsSpeedrunMod
                 return;
             }
 
-            int splitRows = ModConfig.TimerSplits.Value ? TimerModule.Splits.Count : 0;
+            // Overlay shows only the last N splits, the run can reach about 24 floors.
+            int splitRows = ModConfig.TimerSplits.Value
+                ? Math.Min(TimerModule.Splits.Count, Math.Max(1, ModConfig.TimerSplitRows.Value))
+                : 0;
+            int firstSplit = TimerModule.Splits.Count - splitRows;
             float width = 230f;
             // Height from the actual line count with real padding, so the last split row
             // never sits on the panel edge or under the game HUD below it.
@@ -451,15 +468,13 @@ namespace BoneroomsSpeedrunMod
                 TimerModule.Format(TimerModule.FloorSeconds), _timerFloorStyle);
 
             float splitY = rect.y + topPad + totalRow + floorRow;
-            if (ModConfig.TimerSplits.Value)
+            for (int i = firstSplit; i < TimerModule.Splits.Count; i++)
             {
-                foreach (TimerModule.Split split in TimerModule.Splits)
-                {
-                    GUI.Label(new Rect(x, splitY, innerWidth, splitRow),
-                        "Floor " + split.Floor + "   " + TimerModule.Format(split.FloorSeconds),
-                        _timerSplitStyle);
-                    splitY += splitRow;
-                }
+                TimerModule.Split split = TimerModule.Splits[i];
+                GUI.Label(new Rect(x, splitY, innerWidth, splitRow),
+                    "Floor " + split.Floor + "   " + TimerModule.Format(split.FloorSeconds),
+                    _timerSplitStyle);
+                splitY += splitRow;
             }
         }
 

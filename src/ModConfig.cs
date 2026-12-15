@@ -44,6 +44,9 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Finished floor splits listed under the timer overlay.</summary>
         internal static ConfigEntry<bool> TimerSplits { get; private set; }
 
+        /// <summary>How many recent splits the overlay shows. The menu list stays full.</summary>
+        internal static ConfigEntry<int> TimerSplitRows { get; private set; }
+
         /// <summary>Extra diagnostics in the BepInEx log.</summary>
         internal static ConfigEntry<bool> VerboseLogging { get; private set; }
 
@@ -144,6 +147,15 @@ namespace BoneroomsSpeedrunMod
                 true,
                 "List finished floor splits under the timer overlay. Splits are also appended to " +
                 "bonerooms-splits.txt in the BepInEx config folder.");
+
+            TimerSplitRows = config.Bind(
+                "Speedrun",
+                "Show Last Floors",
+                5,
+                new ConfigDescription(
+                    "How many recent floor splits the timer overlay shows, 1 to 24. " +
+                    "The Speedrun tab always lists every split.",
+                    new AcceptableValueRange<int>(1, 24)));
 
             VerboseLogging = config.Bind(
                 "General",

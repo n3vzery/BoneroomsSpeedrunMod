@@ -167,6 +167,7 @@ namespace BoneroomsSpeedrunMod
                 }
             }
 
+            TimerModule.Tick();
             PracticeModule.Tick();
             CategoryModule.Tick();
             UpdateFpsSample();
@@ -933,7 +934,7 @@ namespace BoneroomsSpeedrunMod
 
         private void DrawTimerOverlay()
         {
-            if (!ModConfig.TimerOverlay.Value || !TimerModule.RunActive)
+            if (!ModConfig.TimerOverlay.Value || !TimerModule.OverlayVisible)
             {
                 return;
             }
@@ -1031,7 +1032,7 @@ namespace BoneroomsSpeedrunMod
             {
                 string stamp = "v" + PluginInfo.Version + " | " + PresetName() +
                     (PracticeModule.LegitOff ? " | LEGIT: OFF" : " | LEGIT: ON") +
-                    (PracticeModule.LegitOnly ? " | LEGIT ONLY" : string.Empty) +
+                    (TimerModule.RunLegitOnly ? " | LEGIT ONLY" : string.Empty) +
                     (TimerModule.RunSeeded
                         ? " | SEED " + TimerModule.RunMasterSeed
                         : " | SEED random") +

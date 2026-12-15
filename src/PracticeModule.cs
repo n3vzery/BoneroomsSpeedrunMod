@@ -822,6 +822,16 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Connected to a session as a client, not the host.</summary>
         internal static bool IsConnectedClient()
         {
+            return IsNetworkListening() && !IsServer();
+        }
+
+        /// <summary>
+        /// NetworkManager is listening: a session exists, host or client. Quitting
+        /// to the main menu and disconnects run resetNetStatus in the game, which
+        /// shuts the NetworkManager down, so this goes false outside a session.
+        /// </summary>
+        internal static bool IsNetworkListening()
+        {
             try
             {
                 Type networkManagerType = CachedType("Unity.Netcode.NetworkManager");
@@ -835,13 +845,20 @@ namespace BoneroomsSpeedrunMod
 
                 object listening = CachedProperty(singleton.GetType(), "IsListening")
                     ?.GetValue(singleton);
-                return listening is bool listeningValue && listeningValue && !IsServer();
+                return listening is bool listeningValue && listeningValue;
             }
             catch (Exception ex)
             {
-                Warn("Practice: client check failed: ", "Practice: client check failed: " + ex.Message);
+                Warn("Practice: listening check failed: ", "Practice: listening check failed: " + ex.Message);
                 return false;
             }
+        }
+
+        /// <summary>Escape controller session state name, null outside Escape.</summary>
+        internal static string EscapeSessionState()
+        {
+            object escape = GetEscapeScript();
+            return escape == null ? null : GetSessionState(escape);
         }
 
         /// <summary>Overlay message for SeedModule, same slot as practice messages.</summary>

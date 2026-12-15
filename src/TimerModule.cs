@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using BepInEx;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace BoneroomsSpeedrunMod
 {
@@ -58,6 +59,15 @@ namespace BoneroomsSpeedrunMod
         private static string _runCategoryKey = "escape";
         private static bool _categoryFinished;
         private static int _runMasterSeed;
+        // Session presence, refreshed by Tick at most 4x/second. The game loads
+        // sceneMainMenu for the menu and lobby and sceneEscapeGame for Escape,
+        // and resetNetStatus shuts the NetworkManager down on quit or disconnect.
+        private static bool _sessionPresent;
+        private static bool _inEscapeSession;
+        private static int _sessionSerial;
+        private static int _runSessionSerial = -1;
+        private static int _outChecks;
+        private static float _nextSessionCheckAt;
         private static bool _lastRunWasNewPb;
         private static double _lastRunPbDeltaSeconds;
         private static bool _lastRunHasPbDelta;
@@ -65,6 +75,126 @@ namespace BoneroomsSpeedrunMod
         internal static IReadOnlyList<Split> Splits => SplitsList;
 
         internal static bool RunActive => _runActive;
+
+        /// <summary>Inside an Escape session right now, not menu or lobby.</summary>
+        internal static bool InEscapeSession => _sessionPresent;
+
+        /// <summary>
+        /// Overlay and toasts show only for a run started in the current Escape
+        /// session. A finished run from a previous session stays frozen for the
+        /// summary and Copy Result, but never draws in the menu or a new lobby.
+        /// </summary>
+        internal static bool OverlayVisible =>
+            _runActive && _sessionPresent && _runSessionSerial == _sessionSerial;
+
+        /// <summary>
+        /// Session watcher, called every frame from the menu behaviour, checks
+        /// at most 4x/second. Leaving the session mid-run (quit to menu,
+        /// disconnect) abandons the run through the normal reset path, so menu
+        /// time never counts and stats match a manual reset. Two consecutive
+        /// out checks are required, so a scene-load flicker cannot kill a run.
+        /// </summary>
+        internal static void Tick()
+        {
+            if (Time.unscaledTime < _nextSessionCheckAt)
+            {
+                return;
+            }
+
+            _nextSessionCheckAt = Time.unscaledTime + 0.25f;
+            RefreshSession();
+        }
+
+        private static void RefreshSession()
+        {
+            string scene = SceneManager.GetActiveScene().name;
+            if (string.IsNullOrEmpty(scene))
+            {
+                // Mid scene load: keep the last known presence.
+                return;
+            }
+
+            bool present = ComputeSessionPresent(scene);
+            _sessionPresent = present;
+            if (present)
+            {
+                _outChecks = 0;
+                if (!_inEscapeSession)
+                {
+                    _inEscapeSession = true;
+                    _sessionSerial++;
+                    SpeedrunModPlugin.Log.LogInfo(
+                        "Timer: Escape session entered, serial " + _sessionSerial + ".");
+                }
+
+                return;
+            }
+
+            if (!_inEscapeSession)
+            {
+                return;
+            }
+
+            _outChecks++;
+            if (_outChecks < 2)
+            {
+                return;
+            }
+
+            _inEscapeSession = false;
+            _outChecks = 0;
+            OnSessionEnded();
+        }
+
+        private static bool ComputeSessionPresent(string scene)
+        {
+            if (scene == "sceneMainMenu")
+            {
+                return false;
+            }
+
+            if (!PracticeModule.IsNetworkListening())
+            {
+                return false;
+            }
+
+            if (scene == "sceneEscapeGame")
+            {
+                return true;
+            }
+
+            // Scene renamed in a game update: fall back to the Escape
+            // controller state, Match and Regenerating are live floors,
+            // PostGame is the game over screen inside the session.
+            string state = PracticeModule.EscapeSessionState();
+            return state == "Match" || state == "Regenerating" || state == "PostGame";
+        }
+
+        private static void OnSessionEnded()
+        {
+            CategoryModule.ClearToasts();
+            if (!_runActive)
+            {
+                SeedModule.NotifyRunEnded();
+                return;
+            }
+
+            if (_runFinished)
+            {
+                // Stats were recorded at game over or the category finish.
+                // Keep the frozen result for the summary, hide the overlay.
+                SeedModule.NotifyRunEnded();
+                SpeedrunModPlugin.Log.LogInfo(
+                    "Timer: session ended after finish, final total " +
+                    Format(_finalTotalSeconds) + " kept, overlay hidden.");
+                return;
+            }
+
+            SpeedrunModPlugin.Log.LogInfo(
+                "Timer: session ended mid-run at floor " + _currentFloor +
+                ", total " + Format(TotalSeconds) + ", run abandoned as reset.");
+            Reset();
+        }
 
         internal static bool RunFinished => _runFinished;
 
@@ -114,6 +244,7 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Elevator doors start opening on a generated floor: the floor timer starts.</summary>
         internal static void OnFloorStarted(int floor)
         {
+            RefreshSession();
             PracticeModule.NotifyFloorStarted();
             double now = Time.realtimeSinceStartupAsDouble;
 
@@ -143,6 +274,7 @@ namespace BoneroomsSpeedrunMod
                 _lastRunWasNewPb = false;
                 _lastRunHasPbDelta = false;
                 SplitsList.Clear();
+                _runSessionSerial = _sessionSerial;
                 _runActive = true;
                 _runFinished = false;
                 _runStartTime = now;
@@ -270,6 +402,7 @@ namespace BoneroomsSpeedrunMod
             }
 
             SeedModule.NotifyRunEnded();
+            CategoryModule.ClearToasts();
 
             _runActive = false;
             _runFinished = false;

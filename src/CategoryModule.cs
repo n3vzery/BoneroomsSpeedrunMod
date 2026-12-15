@@ -98,6 +98,12 @@ namespace BoneroomsSpeedrunMod
             }
         }
 
+        internal static void ClearToasts()
+        {
+            ToastList.Clear();
+            SeenAlive.Clear();
+        }
+
         /// <summary>Live toasts, oldest first. Expired ones are pruned here.</summary>
         internal static List<Toast> ActiveToasts()
         {
@@ -162,6 +168,11 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Any player died from anything. God mode blocks before this fires.</summary>
         internal static void OnPlayerDeath(ulong playerId)
         {
+            if (!TimerModule.InEscapeSession)
+            {
+                return;
+            }
+
             if (TimerModule.RunActive && !TimerModule.RunFinished)
             {
                 AddToast("Died " + TimerModule.Format(TimerModule.TotalSeconds));
@@ -175,7 +186,8 @@ namespace BoneroomsSpeedrunMod
 
         internal static void Tick()
         {
-            if (!TimerModule.RunActive || TimerModule.RunFinished)
+            if (!TimerModule.InEscapeSession
+                || !TimerModule.RunActive || TimerModule.RunFinished)
             {
                 return;
             }

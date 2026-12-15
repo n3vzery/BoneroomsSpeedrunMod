@@ -38,6 +38,12 @@ namespace BoneroomsSpeedrunMod
         /// </summary>
         internal static ConfigEntry<bool> Fullbright { get; private set; }
 
+        /// <summary>Double timer overlay: total run time on top, current floor time below.</summary>
+        internal static ConfigEntry<bool> TimerOverlay { get; private set; }
+
+        /// <summary>Finished floor splits listed under the timer overlay.</summary>
+        internal static ConfigEntry<bool> TimerSplits { get; private set; }
+
         /// <summary>Extra diagnostics in the BepInEx log.</summary>
         internal static ConfigEntry<bool> VerboseLogging { get; private set; }
 
@@ -123,6 +129,21 @@ namespace BoneroomsSpeedrunMod
                 false,
                 "Replace the ambient lighting with a flat bright colour so dark areas become visible. Off by default. " +
                 "Restores the exact previous ambient mode and colour when disabled.");
+
+            TimerOverlay = config.Bind(
+                "Speedrun",
+                "Timer Overlay",
+                true,
+                "Show the double timer in the top-right corner: total run time on top, current floor " +
+                "time below. The floor timer starts when the elevator doors open and stops when " +
+                "FLOOR CLEARED appears.");
+
+            TimerSplits = config.Bind(
+                "Speedrun",
+                "Show Floor Splits",
+                true,
+                "List finished floor splits under the timer overlay. Splits are also appended to " +
+                "bonerooms-splits.txt in the BepInEx config folder.");
 
             VerboseLogging = config.Bind(
                 "General",

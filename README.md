@@ -60,6 +60,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 - Extra quality reductions: antialiasing and pixel lights off, a lower LOD bias, and soft particles off.
 - FPS overlay in the top-left corner showing FPS and frame time, updated four times per second, also while the menu is closed.
 - Fullbright as flat ambient light at 0.9 brightness. The game's moderators confirmed it is legit for runs. It is a separate toggle outside the master switch and the presets, off by default, and it restores the exact ambient mode and colour when switched off.
+- Double speedrun timer in the top-right corner (Speedrun tab in the menu): total run time on top, current floor time below it, finished floor splits listed under that. The floor timer starts when the elevator doors open on a generated floor and stops the moment FLOOR CLEARED appears; the split is saved and stays visible while the next floor timer runs from zero. The total timer includes results and generation time between floors and stops at GAME OVER. Splits are also appended to `bonerooms-splits.txt` in the BepInEx config folder. Display only, no gameplay changes.
 
 ## Presets
 
@@ -78,7 +79,7 @@ Fullbright and the FPS overlay are not part of any preset. Each feature can stil
 
 Press Insert in game to open or close the mod menu. The window is draggable by its title bar.
 
-Settings are stored in `BepInEx\config\com.nevzery.bonerooms.speedrunmod.cfg`. A fresh config with defaults is created on first launch, and menu changes are saved to it. Potato Mode, the FPS overlay and Fullbright are off by default; the per-feature toggles default to on, so switching Potato Mode on applies the full set at a render scale of 0.70.
+Settings are stored in `BepInEx\config\com.nevzery.bonerooms.speedrunmod.cfg`. A fresh config with defaults is created on first launch, and menu changes are saved to it. Potato Mode, the FPS overlay and Fullbright are off by default; the per-feature toggles default to on, so switching Potato Mode on applies the full set at a render scale of 0.70. The timer overlay and floor splits are on by default and live in the Speedrun tab, together with a manual timer reset.
 
 ## Uninstall
 

@@ -1,7 +1,7 @@
 # Bonerooms Speedrun Mod installer for The Bonerooms.
 #
 # Two modes:
-#   Remote (default):  irm https://raw.githubusercontent.com/sambukuper/BoneroomsSpeedrunMod/main/install.ps1 | iex
+#   Remote (default):  irm https://raw.githubusercontent.com/n3vzery/BoneroomsSpeedrunMod/main/install.ps1 | iex
 #                      Downloads the release package, verifies the mod DLL by SHA-256 and installs from it.
 #   Local (offline):   run this script from the extracted release zip, next to BoneroomsSpeedrunMod.dll
 #                      and BepInEx_win_x64_5.4.23.6.zip.
@@ -67,7 +67,7 @@ function Invoke-BoneroomsInstaller {
     $modDllName = 'BoneroomsSpeedrunMod.dll'
     $bepInExZipName = 'BepInEx_win_x64_5.4.23.6.zip'
     $gameFolderName = 'The Bonerooms'
-    $releaseZipUrl = 'https://github.com/sambukuper/BoneroomsSpeedrunMod/releases/download/v0.1.0/BoneroomsSpeedrunMod-v0.1.0.zip'
+    $releaseZipUrl = 'https://github.com/n3vzery/BoneroomsSpeedrunMod/releases/download/v0.1.0/BoneroomsSpeedrunMod-v0.1.0.zip'
     $expectedModDllSha256 = '3BDF10129819040A0401955A905F7E4F43A798C6CEA2AFFFA55FBFFE99F850DF'
 
     $tempDir = $null

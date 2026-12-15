@@ -5,62 +5,83 @@ using HarmonyLib;
 
 namespace BoneroomsSpeedrunMod
 {
-    /// <summary>Harmony patches. The only target is scrGameControl.applyPrefsToGame (postfix, logging only).</summary>
+    /// <summary>
+    /// Harmony postfixes, observation only. Nothing here changes gameplay:
+    /// - scrGameControl.applyPrefsToGame: re-apply graphics settings after the game overwrites them.
+    /// - scrElevator.openDoors: a generated floor starts, the floor timer starts.
+    /// - scrPlayerHUD.startEscapeResults: "- FLOOR CLEARED -" appears, the floor split is saved.
+    /// - scrPlayerHUD.showEscapeGameover: "- GAME OVER -" appears, the run timer stops.
+    /// </summary>
     internal static class Patches
     {
-        private const string TargetTypeName = "scrGameControl";
-        private const string TargetMethodName = "applyPrefsToGame";
-
         private static Harmony _harmony;
 
-        /// <summary>Exact reason the patch could not be applied, or null when it succeeded.</summary>
+        /// <summary>Exact reasons patches could not be applied, empty when all succeeded.</summary>
         internal static string FailureReason { get; private set; }
 
         internal static bool Apply()
         {
             FailureReason = null;
+            _harmony = new Harmony(PluginInfo.Guid);
+            List<string> failures = new List<string>();
 
+            PatchPostfix(failures, "scrGameControl", "applyPrefsToGame",
+                nameof(ApplyPrefsToGamePostfix));
+            PatchPostfix(failures, "scrElevator", "openDoors",
+                nameof(OpenDoorsPostfix));
+            PatchPostfix(failures, "scrPlayerHUD", "startEscapeResults",
+                nameof(StartEscapeResultsPostfix));
+            PatchPostfix(failures, "scrPlayerHUD", "showEscapeGameover",
+                nameof(ShowEscapeGameoverPostfix));
+
+            if (failures.Count > 0)
+            {
+                FailureReason = string.Join(" ", failures);
+                return false;
+            }
+
+            return true;
+        }
+
+        private static void PatchPostfix(
+            List<string> failures, string typeName, string methodName, string postfixName)
+        {
             try
             {
-                Type targetType = AccessTools.TypeByName(TargetTypeName);
+                Type targetType = AccessTools.TypeByName(typeName);
                 if (targetType == null)
                 {
-                    FailureReason = "Type '" + TargetTypeName + "' was not found in the loaded assemblies.";
-                    return false;
+                    failures.Add("Type '" + typeName + "' was not found in the loaded assemblies.");
+                    return;
                 }
 
-                MethodInfo target = AccessTools.Method(targetType, TargetMethodName, Type.EmptyTypes);
+                MethodInfo target = AccessTools.Method(targetType, methodName);
                 if (target == null)
                 {
-                    FailureReason = "Method '" + TargetTypeName + "." + TargetMethodName + "()' was not found.";
-                    return false;
+                    failures.Add("Method '" + typeName + "." + methodName + "' was not found.");
+                    return;
                 }
 
-                MethodInfo postfix = AccessTools.Method(typeof(Patches), nameof(ApplyPrefsToGamePostfix));
+                MethodInfo postfix = AccessTools.Method(typeof(Patches), postfixName);
                 if (postfix == null)
                 {
-                    FailureReason = "Postfix method ApplyPrefsToGamePostfix could not be resolved.";
-                    return false;
+                    failures.Add("Postfix method " + postfixName + " could not be resolved.");
+                    return;
                 }
 
-                _harmony = new Harmony(PluginInfo.Guid);
                 _harmony.Patch(target, postfix: new HarmonyMethod(postfix));
 
                 // Verify the patch actually attached instead of trusting a silent no-op.
                 HarmonyLib.Patches info = Harmony.GetPatchInfo(target);
                 if (info == null || !OwnsPatch(info.Postfixes))
                 {
-                    FailureReason = "Harmony reported no error, but no postfix owned by '" + PluginInfo.Guid +
-                                     "' is attached to '" + targetType.FullName + "." + TargetMethodName + "'.";
-                    return false;
+                    failures.Add("Harmony reported no error, but no postfix owned by '" + PluginInfo.Guid +
+                                 "' is attached to '" + targetType.FullName + "." + methodName + "'.");
                 }
-
-                return true;
             }
             catch (Exception ex)
             {
-                FailureReason = ex.ToString();
-                return false;
+                failures.Add(typeName + "." + methodName + ": " + ex.Message);
             }
         }
 
@@ -90,6 +111,48 @@ namespace BoneroomsSpeedrunMod
             // The game has just overwritten its own graphics settings, so the mod re-applies on top. When Potato
             // Mode is off, the cached originals are refreshed first so the game's new prefs win.
             GraphicsModule.OnGamePrefsApplied();
+        }
+
+        /// <summary>Elevator doors opening on a generated floor starts the floor timer.</summary>
+        internal static void OpenDoorsPostfix()
+        {
+            // Reflection on purpose: scrGameControl derives from NetworkBehaviour, and touching it
+            // typed would pull a compile-time reference to Unity.Netcode.Runtime into the mod
+            // for one integer.
+            Type gameControlType = AccessTools.TypeByName("scrGameControl");
+            object gameControl = gameControlType == null
+                ? null
+                : AccessTools.Field(gameControlType, "Instance")?.GetValue(null);
+            if (gameControl == null)
+            {
+                return;
+            }
+
+            object escapeScript = AccessTools.Field(gameControlType, "gameEscapeScript")
+                ?.GetValue(gameControl);
+            if (escapeScript == null)
+            {
+                return;
+            }
+
+            object floor = AccessTools.Field(escapeScript.GetType(), "currentFloor")
+                ?.GetValue(escapeScript);
+            if (floor is int currentFloor)
+            {
+                TimerModule.OnFloorStarted(currentFloor);
+            }
+        }
+
+        /// <summary>The FLOOR CLEARED results screen stops the floor timer and saves the split.</summary>
+        internal static void StartEscapeResultsPostfix()
+        {
+            TimerModule.OnFloorCleared();
+        }
+
+        /// <summary>The GAME OVER screen stops the run timer.</summary>
+        internal static void ShowEscapeGameoverPostfix()
+        {
+            TimerModule.OnGameOver();
         }
     }
 }

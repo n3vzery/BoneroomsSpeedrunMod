@@ -15,7 +15,7 @@ namespace BoneroomsSpeedrunMod
         private const float ToggleDebounceSeconds = 0.25f;
         private const float FpsSampleSeconds = 0.25f;
 
-        private static readonly string[] TabNames = { "Graphics" };
+        private static readonly string[] TabNames = { "Graphics", "Speedrun" };
         private static readonly string[] FpsCapLabels = { "Unlimited", "60", "120", "144", "240" };
         private static readonly string WindowTitle = "BONEROOMS SPEEDRUN MOD v" + PluginInfo.Version;
 
@@ -67,6 +67,9 @@ namespace BoneroomsSpeedrunMod
         private GUIStyle _masterToggleStyle;
         private GUIStyle _buttonStyle;
         private GUIStyle _overlayStyle;
+        private GUIStyle _timerTotalStyle;
+        private GUIStyle _timerFloorStyle;
+        private GUIStyle _timerSplitStyle;
 
         private enum Preset
         {
@@ -125,6 +128,7 @@ namespace BoneroomsSpeedrunMod
 
             EnsureStyles();
             DrawFpsOverlay();
+            DrawTimerOverlay();
 
             if (!_isOpen)
             {
@@ -155,6 +159,10 @@ namespace BoneroomsSpeedrunMod
             if (_activeTab == 0)
             {
                 DrawGraphicsTab();
+            }
+            else
+            {
+                DrawSpeedrunTab();
             }
 
             GUILayout.FlexibleSpace();
@@ -353,6 +361,101 @@ namespace BoneroomsSpeedrunMod
                 "FPS " + _fpsText + "   |   " + _frameTimeText + " ms", _overlayStyle);
         }
 
+        private void DrawSpeedrunTab()
+        {
+            GUILayout.Label("DOUBLE TIMER", _sectionStyle);
+            GUILayout.Space(4f);
+
+            bool overlay = GUILayout.Toggle(ModConfig.TimerOverlay.Value, "  Timer Overlay", _toggleStyle);
+            if (overlay != ModConfig.TimerOverlay.Value)
+            {
+                ModConfig.TimerOverlay.Value = overlay;
+                TouchConfig();
+                FlushConfig();
+            }
+
+            bool splits = GUILayout.Toggle(ModConfig.TimerSplits.Value, "  Show Floor Splits", _toggleStyle);
+            if (splits != ModConfig.TimerSplits.Value)
+            {
+                ModConfig.TimerSplits.Value = splits;
+                TouchConfig();
+                FlushConfig();
+            }
+
+            GUILayout.Space(8f);
+            GUILayout.Label("TOTAL   " + TimerModule.Format(TimerModule.TotalSeconds), _labelStyle);
+            GUILayout.Label(
+                "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
+                TimerModule.Format(TimerModule.FloorSeconds), _labelStyle);
+
+            GUILayout.Space(8f);
+            GUILayout.Label("SPLITS", _sectionStyle);
+            if (TimerModule.Splits.Count == 0)
+            {
+                GUILayout.Label("No finished floors yet. A split is saved when FLOOR CLEARED appears.", _labelStyle);
+            }
+            else
+            {
+                foreach (TimerModule.Split split in TimerModule.Splits)
+                {
+                    GUILayout.Label(
+                        "Floor " + split.Floor + "   " + TimerModule.Format(split.FloorSeconds) +
+                        "   (total " + TimerModule.Format(split.TotalSeconds) + ")", _labelStyle);
+                }
+            }
+
+            GUILayout.Space(8f);
+            if (GUILayout.Button("Reset Timer", _buttonStyle, GUILayout.Height(24f)))
+            {
+                TimerModule.Reset();
+            }
+
+            GUILayout.Space(8f);
+            GUILayout.Label(
+                "The floor timer starts when the elevator doors open on a generated floor and stops " +
+                "when FLOOR CLEARED appears. The total timer includes results and generation time " +
+                "between floors and stops at GAME OVER. Splits are appended to bonerooms-splits.txt " +
+                "in the BepInEx config folder.", _labelStyle);
+        }
+
+        /// <summary>
+        /// Double timer in the top-right corner: total run time on top, current floor time below,
+        /// finished splits under that. Display only, drawn also while the menu is closed.
+        /// </summary>
+        private void DrawTimerOverlay()
+        {
+            if (!ModConfig.TimerOverlay.Value || !TimerModule.RunActive)
+            {
+                return;
+            }
+
+            int splitRows = ModConfig.TimerSplits.Value ? TimerModule.Splits.Count : 0;
+            float width = 230f;
+            float height = 58f + splitRows * 16f;
+            Rect rect = new Rect(Screen.width - width - 10f, 10f, width, height);
+            GUI.DrawTexture(rect, _overlayTexture);
+
+            float x = rect.x + 10f;
+            float innerWidth = width - 20f;
+            GUI.Label(new Rect(x, rect.y + 4f, innerWidth, 26f),
+                TimerModule.Format(TimerModule.TotalSeconds), _timerTotalStyle);
+            GUI.Label(new Rect(x, rect.y + 30f, innerWidth, 22f),
+                "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
+                TimerModule.Format(TimerModule.FloorSeconds), _timerFloorStyle);
+
+            float splitY = rect.y + 54f;
+            if (ModConfig.TimerSplits.Value)
+            {
+                foreach (TimerModule.Split split in TimerModule.Splits)
+                {
+                    GUI.Label(new Rect(x, splitY, innerWidth, 16f),
+                        "Floor " + split.Floor + "   " + TimerModule.Format(split.FloorSeconds),
+                        _timerSplitStyle);
+                    splitY += 16f;
+                }
+            }
+        }
+
         private void DrawAccentLine()
         {
             Rect line = GUILayoutUtility.GetRect(1f, 2f, GUILayout.ExpandWidth(true));
@@ -530,6 +633,20 @@ namespace BoneroomsSpeedrunMod
             _overlayStyle.fontSize = 12;
             _overlayStyle.fontStyle = FontStyle.Bold;
             _overlayStyle.normal.textColor = TextColor;
+
+            _timerTotalStyle = new GUIStyle(GUI.skin.label);
+            _timerTotalStyle.fontSize = 22;
+            _timerTotalStyle.fontStyle = FontStyle.Bold;
+            _timerTotalStyle.normal.textColor = TextColor;
+
+            _timerFloorStyle = new GUIStyle(GUI.skin.label);
+            _timerFloorStyle.fontSize = 15;
+            _timerFloorStyle.fontStyle = FontStyle.Bold;
+            _timerFloorStyle.normal.textColor = AccentColor;
+
+            _timerSplitStyle = new GUIStyle(GUI.skin.label);
+            _timerSplitStyle.fontSize = 12;
+            _timerSplitStyle.normal.textColor = MutedColor;
         }
 
         private static Texture2D CreateColorTexture(Color color)

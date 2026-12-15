@@ -431,27 +431,34 @@ namespace BoneroomsSpeedrunMod
 
             int splitRows = ModConfig.TimerSplits.Value ? TimerModule.Splits.Count : 0;
             float width = 230f;
-            float height = 58f + splitRows * 16f;
+            // Height from the actual line count with real padding, so the last split row
+            // never sits on the panel edge or under the game HUD below it.
+            const float topPad = 6f;
+            const float totalRow = 26f;
+            const float floorRow = 22f;
+            const float splitRow = 18f;
+            const float bottomPad = 8f;
+            float height = topPad + totalRow + floorRow + splitRows * splitRow + bottomPad;
             Rect rect = new Rect(Screen.width - width - 10f, 10f, width, height);
             GUI.DrawTexture(rect, _overlayTexture);
 
             float x = rect.x + 10f;
             float innerWidth = width - 20f;
-            GUI.Label(new Rect(x, rect.y + 4f, innerWidth, 26f),
+            GUI.Label(new Rect(x, rect.y + topPad, innerWidth, totalRow),
                 TimerModule.Format(TimerModule.TotalSeconds), _timerTotalStyle);
-            GUI.Label(new Rect(x, rect.y + 30f, innerWidth, 22f),
+            GUI.Label(new Rect(x, rect.y + topPad + totalRow, innerWidth, floorRow),
                 "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
                 TimerModule.Format(TimerModule.FloorSeconds), _timerFloorStyle);
 
-            float splitY = rect.y + 54f;
+            float splitY = rect.y + topPad + totalRow + floorRow;
             if (ModConfig.TimerSplits.Value)
             {
                 foreach (TimerModule.Split split in TimerModule.Splits)
                 {
-                    GUI.Label(new Rect(x, splitY, innerWidth, 16f),
+                    GUI.Label(new Rect(x, splitY, innerWidth, splitRow),
                         "Floor " + split.Floor + "   " + TimerModule.Format(split.FloorSeconds),
                         _timerSplitStyle);
-                    splitY += 16f;
+                    splitY += splitRow;
                 }
             }
         }
@@ -645,8 +652,9 @@ namespace BoneroomsSpeedrunMod
             _timerFloorStyle.normal.textColor = AccentColor;
 
             _timerSplitStyle = new GUIStyle(GUI.skin.label);
-            _timerSplitStyle.fontSize = 12;
-            _timerSplitStyle.normal.textColor = MutedColor;
+            _timerSplitStyle.fontSize = 13;
+            _timerSplitStyle.fontStyle = FontStyle.Bold;
+            _timerSplitStyle.normal.textColor = new Color(0.85f, 0.88f, 0.92f, 1f);
         }
 
         private static Texture2D CreateColorTexture(Color color)

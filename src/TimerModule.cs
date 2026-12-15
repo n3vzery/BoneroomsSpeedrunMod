@@ -55,6 +55,8 @@ namespace BoneroomsSpeedrunMod
         private static double _lastFloorSeconds;
         private static bool _runSeeded;
         private static bool _runLegitOnly;
+        private static string _runCategoryKey = "escape";
+        private static bool _categoryFinished;
         private static int _runMasterSeed;
         private static bool _lastRunWasNewPb;
         private static double _lastRunPbDeltaSeconds;
@@ -75,6 +77,11 @@ namespace BoneroomsSpeedrunMod
 
         /// <summary>Legit Only snapshot of the current or last run.</summary>
         internal static bool RunLegitOnly => _runLegitOnly;
+
+        /// <summary>Category snapshot of the current or last run.</summary>
+        internal static string RunCategoryKey => _runCategoryKey;
+
+        internal static bool CategoryFinished => _categoryFinished;
 
         /// <summary>Legit Only switched on during a run: the run counts as locked.</summary>
         internal static void MarkLegitOnlyRun()
@@ -118,9 +125,19 @@ namespace BoneroomsSpeedrunMod
                 _runSeeded = SeedModule.Active;
                 _runMasterSeed = SeedModule.MasterSeed;
                 _runLegitOnly = PracticeModule.LegitOnly;
+                _runCategoryKey = CategoryModule.Selected.Key;
+                _categoryFinished = false;
+                CategoryModule.OnRunStarted();
                 if ((!_runActive || _runFinished) && !PracticeModule.LegitOff)
                 {
-                    RunStats.OnRunStarted(_runSeeded);
+                    if (_runCategoryKey == "escape")
+                    {
+                        RunStats.OnRunStarted(_runSeeded);
+                    }
+                    else
+                    {
+                        RunStats.OnCategoryRunStarted(_runCategoryKey, _runSeeded);
+                    }
                 }
 
                 _lastRunWasNewPb = false;
@@ -167,7 +184,7 @@ namespace BoneroomsSpeedrunMod
                 TotalSeconds = now - _runStartTime,
                 Practice = PracticeModule.LegitOff,
             };
-            if (!split.Practice)
+            if (!split.Practice && _runCategoryKey == "escape")
             {
                 RunStats.RegisterSplit(split, _runSeeded);
             }
@@ -208,6 +225,20 @@ namespace BoneroomsSpeedrunMod
                 return;
             }
 
+            if (_runCategoryKey != "escape")
+            {
+                // Game over without the category event: history only, no PB.
+                _lastRunWasNewPb = false;
+                _lastRunHasPbDelta = false;
+                RunStats.OnCategoryRunEnded(
+                    SplitsList, _finalTotalSeconds, _currentFloor, _runCategoryKey,
+                    _runSeeded, _runMasterSeed, _runLegitOnly, false);
+                SpeedrunModPlugin.Log.LogInfo(
+                    "Timer: category " + _runCategoryKey + " game over without finish, total " +
+                    Format(_finalTotalSeconds) + ".");
+                return;
+            }
+
             bool hadPb = RunStats.HasPb(_runSeeded)
                 && RunStats.PbFloorCount(_runSeeded) == SplitsList.Count;
             double previousPbTotal = RunStats.PbTotalSeconds(_runSeeded);
@@ -225,20 +256,76 @@ namespace BoneroomsSpeedrunMod
         {
             if (!PracticeModule.LegitOff && _runActive && !_runFinished && (SplitsList.Count > 0 || TotalSeconds > 5d))
             {
-                RunStats.OnRunReset(
-                    SplitsList, TotalSeconds, _currentFloor, _runSeeded, _runMasterSeed);
+                if (_runCategoryKey == "escape")
+                {
+                    RunStats.OnRunReset(
+                        SplitsList, TotalSeconds, _currentFloor, _runSeeded, _runMasterSeed);
+                }
+                else
+                {
+                    RunStats.OnCategoryRunEnded(
+                        SplitsList, TotalSeconds, _currentFloor, _runCategoryKey,
+                        _runSeeded, _runMasterSeed, _runLegitOnly, false, reset: true);
+                }
             }
 
             SeedModule.NotifyRunEnded();
 
             _runActive = false;
             _runFinished = false;
+            _categoryFinished = false;
             _floorActive = false;
             _currentFloor = 0;
             _finalTotalSeconds = 0d;
             _lastFloorSeconds = 0d;
             SplitsList.Clear();
             SpeedrunModPlugin.Log.LogInfo("Timer: reset by hand.");
+        }
+
+        /// <summary>
+        /// Category event fired (target enemy died, or any player died in Death):
+        /// total and floor timers freeze at the event, summary and PB follow.
+        /// </summary>
+        internal static void FinishCategoryEvent(string reason)
+        {
+            if (!_runActive || _runFinished || _runCategoryKey == "escape")
+            {
+                return;
+            }
+
+            double now = Time.realtimeSinceStartupAsDouble;
+            if (_floorActive)
+            {
+                _floorActive = false;
+                _lastFloorSeconds = now - _floorStartTime;
+            }
+
+            _runFinished = true;
+            _categoryFinished = true;
+            _finalTotalSeconds = now - _runStartTime;
+            SeedModule.NotifyRunEnded();
+            CategoryModule.Category category = CategoryModule.ByKey(_runCategoryKey);
+            PracticeModule.ShowMessage(
+                "FINISHED " + category.Name + " " + Format(_finalTotalSeconds) + ".");
+            if (PracticeModule.LegitOff)
+            {
+                _lastRunWasNewPb = false;
+                _lastRunHasPbDelta = false;
+                SpeedrunModPlugin.Log.LogInfo(
+                    "Timer: category " + category.Name + " finished in practice (" + reason +
+                    "), final " + Format(_finalTotalSeconds) + ", stats untouched.");
+                return;
+            }
+
+            double previousPb = RunStats.CategoryPbSeconds(_runCategoryKey, _runSeeded);
+            _lastRunWasNewPb = RunStats.OnCategoryRunEnded(
+                SplitsList, _finalTotalSeconds, _currentFloor, _runCategoryKey,
+                _runSeeded, _runMasterSeed, _runLegitOnly, true);
+            _lastRunHasPbDelta = previousPb > 0d;
+            _lastRunPbDeltaSeconds = previousPb > 0d ? _finalTotalSeconds - previousPb : 0d;
+            SpeedrunModPlugin.Log.LogInfo(
+                "Timer: category " + category.Name + " finished (" + reason +
+                "), final " + Format(_finalTotalSeconds) + ".");
         }
 
         /// <summary>
@@ -390,7 +477,12 @@ namespace BoneroomsSpeedrunMod
         internal static string BuildResultText()
         {
             System.Text.StringBuilder text = new System.Text.StringBuilder();
-            text.AppendLine("The Bonerooms run - " + Format(TotalSeconds));
+            string categoryKey = _runActive || _runFinished
+                ? _runCategoryKey
+                : CategoryModule.Selected.Key;
+            text.AppendLine(
+                "The Bonerooms " + CategoryModule.ByKey(categoryKey).Name +
+                " - " + Format(TotalSeconds));
             text.AppendLine("Floors cleared: " + SplitsList.Count);
             foreach (Split split in SplitsList)
             {

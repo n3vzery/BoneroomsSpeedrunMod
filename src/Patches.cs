@@ -144,7 +144,14 @@ namespace BoneroomsSpeedrunMod
         /// </summary>
         internal static bool KillPlayerClientRpcPrefix(ulong playerId)
         {
-            return !PracticeModule.ShouldBlockDeath(playerId);
+            if (PracticeModule.ShouldBlockDeath(playerId))
+            {
+                return false;
+            }
+
+            // Death category: any player, any cause, first death finishes.
+            CategoryModule.OnPlayerDeath(playerId);
+            return true;
         }
 
         /// <summary>

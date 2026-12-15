@@ -24,6 +24,8 @@ namespace BoneroomsSpeedrunMod
             internal int LastFloor;
             internal bool Seeded;
             internal int MasterSeed;
+            internal string Category = "escape";
+            internal bool LegitOnly;
             internal readonly List<TimerModule.Split> Splits = new List<TimerModule.Split>();
         }
 
@@ -73,6 +75,98 @@ namespace BoneroomsSpeedrunMod
         private static readonly ModeStats RandomMode = new ModeStats();
         private static readonly ModeStats SeededMode = new ModeStats();
         private static readonly List<HistoryRecord> HistoryList = new List<HistoryRecord>();
+
+        /// <summary>Single-event category stats, keyed category plus seeded flag.</summary>
+        private sealed class CategoryStats
+        {
+            internal int Attempts;
+            internal int Resets;
+            internal int FinishedRuns;
+            internal double PbSeconds;
+        }
+
+        private static readonly Dictionary<string, CategoryStats> CategoryMap =
+            new Dictionary<string, CategoryStats>();
+
+        private static string CategoryKey(string category, bool seeded) =>
+            category + (seeded ? "|seeded" : "|random");
+
+        private static CategoryStats CategoryMode(string category, bool seeded)
+        {
+            string key = CategoryKey(category, seeded);
+            if (!CategoryMap.TryGetValue(key, out CategoryStats stats))
+            {
+                stats = new CategoryStats();
+                CategoryMap[key] = stats;
+            }
+
+            return stats;
+        }
+
+        internal static double CategoryPbSeconds(string category, bool seeded)
+        {
+            Initialize();
+            return CategoryMap.TryGetValue(CategoryKey(category, seeded), out CategoryStats s)
+                ? s.PbSeconds
+                : 0d;
+        }
+
+        internal static int CategoryAttempts(string category, bool seeded)
+        {
+            Initialize();
+            return CategoryMap.TryGetValue(CategoryKey(category, seeded), out CategoryStats s)
+                ? s.Attempts
+                : 0;
+        }
+
+        internal static int CategoryFinished(string category, bool seeded)
+        {
+            Initialize();
+            return CategoryMap.TryGetValue(CategoryKey(category, seeded), out CategoryStats s)
+                ? s.FinishedRuns
+                : 0;
+        }
+
+        internal static void OnCategoryRunStarted(string category, bool seeded)
+        {
+            Initialize();
+            CategoryMode(category, seeded).Attempts++;
+            Save();
+        }
+
+        /// <summary>
+        /// Category run ended. Finished means the event fired: lower time wins PB.
+        /// Returns true on a new category PB.
+        /// </summary>
+        internal static bool OnCategoryRunEnded(
+            IReadOnlyList<TimerModule.Split> splits, double totalSeconds, int lastFloor,
+            string category, bool seeded, int masterSeed, bool legitOnly,
+            bool finished, bool reset = false)
+        {
+            Initialize();
+            CategoryStats stats = CategoryMode(category, seeded);
+            if (reset)
+            {
+                stats.Resets++;
+            }
+
+            if (finished)
+            {
+                stats.FinishedRuns++;
+            }
+
+            AddHistory(splits, totalSeconds, finished, lastFloor, seeded, masterSeed,
+                category, legitOnly);
+            bool isNewPb = finished
+                && (stats.PbSeconds <= 0d || totalSeconds < stats.PbSeconds);
+            if (isNewPb)
+            {
+                stats.PbSeconds = totalSeconds;
+            }
+
+            Save();
+            return isNewPb;
+        }
 
         private static ModeStats Mode(bool seeded) => seeded ? SeededMode : RandomMode;
 
@@ -211,6 +305,7 @@ namespace BoneroomsSpeedrunMod
             Initialize();
             RandomMode.Clear();
             SeededMode.Clear();
+            CategoryMap.Clear();
             HistoryList.Clear();
             Save();
             SpeedrunModPlugin.Log.LogInfo("Stats: PB, best segments, counters and history cleared.");
@@ -305,7 +400,8 @@ namespace BoneroomsSpeedrunMod
 
         private static void AddHistory(
             IReadOnlyList<TimerModule.Split> splits, double totalSeconds, bool finished,
-            int lastFloor, bool seeded, int masterSeed)
+            int lastFloor, bool seeded, int masterSeed,
+            string category = "escape", bool legitOnly = false)
         {
             HistoryRecord record = new HistoryRecord
             {
@@ -315,6 +411,8 @@ namespace BoneroomsSpeedrunMod
                 LastFloor = lastFloor,
                 Seeded = seeded,
                 MasterSeed = masterSeed,
+                Category = category,
+                LegitOnly = legitOnly,
             };
             foreach (TimerModule.Split split in splits)
             {
@@ -359,6 +457,24 @@ namespace BoneroomsSpeedrunMod
                 AppendMap(json, "seededPbSplits", SeededMode.PbSplitTotals);
                 json.Append(",\n");
                 AppendMap(json, "seededBestSegments", SeededMode.BestSegments);
+                json.Append(",\n  \"categoryStats\": {");
+                bool firstCategory = true;
+                foreach (KeyValuePair<string, CategoryStats> pair in CategoryMap)
+                {
+                    if (!firstCategory)
+                    {
+                        json.Append(", ");
+                    }
+
+                    firstCategory = false;
+                    json.Append("\"").Append(pair.Key).Append("\": {\"attempts\": ")
+                        .Append(pair.Value.Attempts)
+                        .Append(", \"resets\": ").Append(pair.Value.Resets)
+                        .Append(", \"finished\": ").Append(pair.Value.FinishedRuns)
+                        .Append(", \"pb\": ").Append(Num(pair.Value.PbSeconds)).Append("}");
+                }
+
+                json.Append("}");
                 json.Append(",\n  \"history\": [");
                 for (int i = 0; i < HistoryList.Count; i++)
                 {
@@ -375,6 +491,16 @@ namespace BoneroomsSpeedrunMod
                     if (record.Seeded)
                     {
                         json.Append(", \"seeded\": true, \"seed\": ").Append(record.MasterSeed);
+                    }
+
+                    if (record.Category != "escape")
+                    {
+                        json.Append(", \"category\": \"").Append(record.Category).Append("\"");
+                    }
+
+                    if (record.LegitOnly)
+                    {
+                        json.Append(", \"legitOnly\": true");
                     }
 
                     json.Append(", \"splits\": [");
@@ -456,6 +582,7 @@ namespace BoneroomsSpeedrunMod
                 SeededMode.PbFloorCount = ReadInt(json, "seededPbFloors");
                 ReadMap(json, "seededPbSplits", SeededMode.PbSplitTotals);
                 ReadMap(json, "seededBestSegments", SeededMode.BestSegments);
+                ReadCategoryStats(json);
                 ReadHistory(json);
                 SpeedrunModPlugin.Log.LogInfo(
                     "Stats: loaded attempts " + RandomMode.Attempts +
@@ -482,7 +609,32 @@ namespace BoneroomsSpeedrunMod
 
                 RandomMode.Clear();
                 SeededMode.Clear();
+                CategoryMap.Clear();
                 HistoryList.Clear();
+            }
+        }
+
+        private static void ReadCategoryStats(string json)
+        {
+            Match block = Regex.Match(
+                json, "\"categoryStats\"\\s*:\\s*\\{(.*?)\\}\\s*,\\s*\"history\"",
+                RegexOptions.Singleline);
+            if (!block.Success)
+            {
+                return;
+            }
+
+            foreach (Match item in Regex.Matches(
+                block.Groups[1].Value,
+                "\"([a-z0-9-]+\\|(random|seeded))\"\\s*:\\s*\\{\"attempts\":\\s*(\\d+),\\s*\"resets\":\\s*(\\d+),\\s*\"finished\":\\s*(\\d+),\\s*\"pb\":\\s*([\\d.]+)\\}"))
+            {
+                CategoryMap[item.Groups[1].Value] = new CategoryStats
+                {
+                    Attempts = int.Parse(item.Groups[3].Value, CultureInfo.InvariantCulture),
+                    Resets = int.Parse(item.Groups[4].Value, CultureInfo.InvariantCulture),
+                    FinishedRuns = int.Parse(item.Groups[5].Value, CultureInfo.InvariantCulture),
+                    PbSeconds = double.Parse(item.Groups[6].Value, CultureInfo.InvariantCulture),
+                };
             }
         }
 
@@ -532,7 +684,7 @@ namespace BoneroomsSpeedrunMod
             string body = block.Groups[1].Value;
             foreach (Match item in Regex.Matches(
                 body,
-                "\\{\"date\":\\s*\"([^\"]*)\",\\s*\"total\":\\s*([\\d.]+),\\s*\"finished\":\\s*(true|false),\\s*\"lastFloor\":\\s*(\\d+)(?:,\\s*\"seeded\":\\s*true,\\s*\"seed\":\\s*(-?\\d+))?,\\s*\"splits\":\\s*\\[(.*?)\\]\\}"))
+                "\\{\"date\":\\s*\"([^\"]*)\",\\s*\"total\":\\s*([\\d.]+),\\s*\"finished\":\\s*(true|false),\\s*\"lastFloor\":\\s*(\\d+)(?:,\\s*\"seeded\":\\s*true,\\s*\"seed\":\\s*(-?\\d+))?(?:,\\s*\"category\":\\s*\"([a-z0-9-]+)\")?(?:,\\s*\"legitOnly\":\\s*true)?,\\s*\"splits\":\\s*\\[(.*?)\\]\\}"))
             {
                 HistoryRecord record = new HistoryRecord
                 {
@@ -544,9 +696,11 @@ namespace BoneroomsSpeedrunMod
                     MasterSeed = item.Groups[5].Success
                         ? int.Parse(item.Groups[5].Value, CultureInfo.InvariantCulture)
                         : 0,
+                    Category = item.Groups[6].Success ? item.Groups[6].Value : "escape",
+                    LegitOnly = item.Value.Contains("\"legitOnly\""),
                 };
                 foreach (Match split in Regex.Matches(
-                    item.Groups[6].Value, "\\[(\\d+),\\s*([\\d.]+),\\s*([\\d.]+)\\]"))
+                    item.Groups[7].Value, "\\[(\\d+),\\s*([\\d.]+),\\s*([\\d.]+)\\]"))
                 {
                     record.Splits.Add(new TimerModule.Split
                     {

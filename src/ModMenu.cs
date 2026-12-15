@@ -168,6 +168,7 @@ namespace BoneroomsSpeedrunMod
             }
 
             PracticeModule.Tick();
+            CategoryModule.Tick();
             UpdateFpsSample();
             FlushConfigIfDue();
         }
@@ -483,6 +484,25 @@ namespace BoneroomsSpeedrunMod
         private void DrawSpeedrunTab()
         {
             _speedrunScroll = GUILayout.BeginScrollView(_speedrunScroll);
+            GUILayout.Label("CATEGORY", _sectionStyle);
+            GUILayout.Label("Timer stops on the category event.", _labelStyle);
+            string[] categoryLabels = new string[CategoryModule.All.Length];
+            for (int i = 0; i < CategoryModule.All.Length; i++)
+            {
+                categoryLabels[i] = CategoryModule.All[i].Name;
+            }
+
+            int pickedCategory = GUILayout.SelectionGrid(
+                CategoryModule.SelectedIndex, categoryLabels, 3, _buttonStyle,
+                GUILayout.Height(66f));
+            if (pickedCategory != CategoryModule.SelectedIndex)
+            {
+                CategoryModule.TrySelect(pickedCategory);
+            }
+
+            GUILayout.Label("Category: " + CategoryModule.Selected.Name + ".", _labelStyle);
+            GUILayout.Space(8f);
+
             GUILayout.Label("SEED", _sectionStyle);
             GUILayout.Label("Same seed, same floors. Host only.", _labelStyle);
             GUILayout.Label("Seed: " + SeedModule.StateText, _labelStyle);
@@ -586,6 +606,23 @@ namespace BoneroomsSpeedrunMod
 
             GUILayout.Space(8f);
             bool pbSeeded = SeedModule.Active;
+            string menuCategory = CategoryModule.Selected.Key;
+            if (menuCategory != "escape")
+            {
+                GUILayout.Label(
+                    "PERSONAL BEST (" + CategoryModule.Selected.Name.ToUpperInvariant() +
+                    (pbSeeded ? ", SEEDED)" : ", RANDOM)"), _sectionStyle);
+                double categoryPb = RunStats.CategoryPbSeconds(menuCategory, pbSeeded);
+                GUILayout.Label(
+                    categoryPb > 0d
+                        ? "PB   " + TimerModule.Format(categoryPb)
+                        : "No PB yet.", _labelStyle);
+                GUILayout.Label(
+                    "Attempts " + RunStats.CategoryAttempts(menuCategory, pbSeeded) +
+                    "   Finished " + RunStats.CategoryFinished(menuCategory, pbSeeded),
+                    _labelStyle);
+            }
+
             GUILayout.Label(
                 pbSeeded ? "PERSONAL BEST (SEEDED)" : "PERSONAL BEST (RANDOM)", _sectionStyle);
             if (RunStats.HasPb(pbSeeded))
@@ -611,10 +648,18 @@ namespace BoneroomsSpeedrunMod
                 "   Resets " + RunStats.Resets(pbSeeded) +
                 "   Finished " + RunStats.FinishedRuns(pbSeeded), _labelStyle);
 
-            if (TimerModule.RunFinished && TimerModule.Splits.Count > 0)
+            if (TimerModule.RunFinished && (TimerModule.Splits.Count > 0 || TimerModule.CategoryFinished))
             {
                 GUILayout.Space(8f);
                 GUILayout.Label("RUN SUMMARY", _sectionStyle);
+                if (TimerModule.RunCategoryKey != "escape")
+                {
+                    GUILayout.Label(
+                        "Category   " + CategoryModule.ByKey(TimerModule.RunCategoryKey).Name +
+                        (TimerModule.CategoryFinished ? "   FINISHED" : "   not finished"),
+                        _labelStyle);
+                }
+
                 GUILayout.Label("Total   " + TimerModule.Format(TimerModule.TotalSeconds), _labelStyle);
                 GUILayout.Label(
                     TimerModule.RunSeeded
@@ -913,22 +958,29 @@ namespace BoneroomsSpeedrunMod
             int firstSplit = TimerModule.Splits.Count - splitRows;
 
             bool showStamp = ModConfig.TimerShowStamp.Value || PracticeModule.Message != null;
-            bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb(TimerModule.RunSeeded)
-                && !PracticeModule.LegitOff;
+            bool categoryRun = TimerModule.RunCategoryKey != "escape";
+            double categoryPbSeconds = categoryRun
+                ? RunStats.CategoryPbSeconds(TimerModule.RunCategoryKey, TimerModule.RunSeeded)
+                : 0d;
+            bool showPace = ModConfig.TimerShowDelta.Value && !PracticeModule.LegitOff
+                && (categoryRun ? categoryPbSeconds > 0d : RunStats.HasPb(TimerModule.RunSeeded));
 
             string totalText = TimerModule.Format(TimerModule.TotalSeconds);
-            string floorText = "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
-                TimerModule.Format(TimerModule.FloorSeconds);
+            string floorText = TimerModule.CategoryFinished
+                ? "FINISHED " + CategoryModule.ByKey(TimerModule.RunCategoryKey).Name.ToUpperInvariant()
+                : "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
+                    TimerModule.Format(TimerModule.FloorSeconds);
 
             string paceText = null;
             GUIStyle paceStyle = _timerSplitStyle;
             if (showPace)
             {
-                paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds(TimerModule.RunSeeded));
+                paceText = "PB " + TimerModule.Format(
+                    categoryRun ? categoryPbSeconds : RunStats.PbTotalSeconds(TimerModule.RunSeeded));
                 int paceFloor = TimerModule.Splits.Count > 0
                     ? TimerModule.Splits[TimerModule.Splits.Count - 1].Floor
                     : 0;
-                if (paceFloor > 0
+                if (!categoryRun && paceFloor > 0
                     && RunStats.TryGetPaceDelta(
                         paceFloor, TimerModule.Splits[TimerModule.Splits.Count - 1].TotalSeconds,
                         TimerModule.RunSeeded, out double paceDelta))
@@ -983,6 +1035,9 @@ namespace BoneroomsSpeedrunMod
                     (TimerModule.RunSeeded
                         ? " | SEED " + TimerModule.RunMasterSeed
                         : " | SEED random") +
+                    (TimerModule.RunCategoryKey != "escape"
+                        ? " | " + CategoryModule.ByKey(TimerModule.RunCategoryKey).Name.ToUpperInvariant()
+                        : string.Empty) +
                     PracticeModule.ActiveFlags;
                 if (ModConfig.TimerShowFps.Value)
                 {

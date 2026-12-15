@@ -660,7 +660,7 @@ namespace BoneroomsSpeedrunMod
         private void DrawPracticeTab()
         {
             _practiceScroll = GUILayout.BeginScrollView(_practiceScroll);
-            GUILayout.Label("PRACTICE - HOST ONLY", _sectionStyle);
+            GUILayout.Label("PRACTICE", _sectionStyle);
             GUILayout.Space(4f);
             GUILayout.Label(
                 "Floor skip and jump use the game floor transition. Only the host can do this, " +
@@ -671,7 +671,7 @@ namespace BoneroomsSpeedrunMod
                 PracticeModule.LegitOff
                     ? "LEGIT: OFF is latched. PB, best segments and history are not updated. " +
                       "Restart the game to get LEGIT: ON back. Reset Timer does not clear it."
-                    : "Using skip or jump latches LEGIT: OFF until the game restarts. " +
+                    : "Using any practice tool latches LEGIT: OFF until the game restarts. " +
                       "PB, best segments and history are not updated by a practice session.",
                 PracticeModule.LegitOff ? _legitOffStyle : _labelStyle);
             GUILayout.Space(10f);
@@ -695,6 +695,41 @@ namespace BoneroomsSpeedrunMod
             {
                 PracticeModule.JumpToFloor(_practiceTargetFloor);
             }
+
+            GUILayout.Space(10f);
+            GUILayout.Label("FUSES - HOST ONLY", _sectionStyle);
+            int? fuses = PracticeModule.CurrentFuses();
+            GUILayout.Label(
+                "Fuse count: " + (fuses.HasValue ? fuses.Value.ToString() : "no session") +
+                ". Give Fuses sets it to 999, enough for the whole game. Host only, " +
+                "a client gets a host only message and nothing happens.", _labelStyle);
+            if (GUILayout.Button("Give Fuses (999)", _buttonStyle, GUILayout.Height(30f)))
+            {
+                PracticeModule.GiveFuses();
+            }
+
+            GUILayout.Space(10f);
+            GUILayout.Label("GOD MODE AND SPRINT", _sectionStyle);
+            bool god = GUILayout.Toggle(PracticeModule.GodMode, "  God Mode", _toggleStyle);
+            if (god != PracticeModule.GodMode)
+            {
+                PracticeModule.SetGodMode(god);
+            }
+            GUILayout.Label(
+                "Blocks your death at the game kill funnel. Full effect as host or solo. " +
+                "As a client it only stops your local death, the host still registers it, " +
+                "so do not rely on it in someone else lobby.", _labelStyle);
+            bool sprint = GUILayout.Toggle(
+                PracticeModule.InfiniteSprint, "  Infinite Sprint", _toggleStyle);
+            if (sprint != PracticeModule.InfiniteSprint)
+            {
+                PracticeModule.SetInfiniteSprint(sprint);
+            }
+            GUILayout.Label(
+                "Pins your stamina to full, the same thing the game host infinite " +
+                "stamina option does. Local player only, works as host or client. " +
+                "Both toggles start off every launch and turning them off does not " +
+                "restore LEGIT.", _labelStyle);
 
             string message = PracticeModule.Message;
             if (message != null)
@@ -743,7 +778,8 @@ namespace BoneroomsSpeedrunMod
 
             bool showStamp = ModConfig.TimerShowStamp.Value || PracticeModule.Message != null;
             bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb && !PracticeModule.LegitOff;
-            float width = 260f * scale;
+            // Wider while practice flags ride in the stamp, so GOD and INF SPRINT fit.
+            float width = (PracticeModule.ActiveFlags.Length > 0 ? 350f : 260f) * scale;
             // Height from the actual line count with real padding, so the last split row
             // never sits on the panel edge or under the game HUD below it.
             float topPad = 6f * scale;
@@ -841,7 +877,8 @@ namespace BoneroomsSpeedrunMod
             if (showStamp)
             {
                 string stamp = "v" + PluginInfo.Version + " | " + PresetName() +
-                    (PracticeModule.LegitOff ? " | LEGIT: OFF" : " | LEGIT: ON");
+                    (PracticeModule.LegitOff ? " | LEGIT: OFF" : " | LEGIT: ON") +
+                    PracticeModule.ActiveFlags;
                 if (ModConfig.TimerShowFps.Value)
                 {
                     stamp += " | FPS " + _fpsText;

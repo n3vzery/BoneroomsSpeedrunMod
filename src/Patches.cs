@@ -6,7 +6,9 @@ using HarmonyLib;
 namespace BoneroomsSpeedrunMod
 {
     /// <summary>
-    /// Harmony postfixes, observation only. Nothing here changes gameplay:
+    /// Harmony patches. Postfixes are observation only, plus one Practice prefix:
+    /// - scrGameControl.KillPlayerClientRpc: god mode death block for the local player
+    ///   only, active only while the Practice toggle is on (latches LEGIT: OFF).
     /// - scrGameControl.applyPrefsToGame: re-apply graphics settings after the game overwrites them.
     /// - scrElevator.openDoors: a generated floor starts, the floor timer starts.
     /// - scrPlayerHUD.startEscapeResults: "- FLOOR CLEARED -" appears, the floor split is saved.
@@ -33,6 +35,8 @@ namespace BoneroomsSpeedrunMod
                 nameof(StartEscapeResultsPostfix));
             PatchPostfix(failures, "scrPlayerHUD", "showEscapeGameover",
                 nameof(ShowEscapeGameoverPostfix));
+            PatchPrefix(failures, "scrGameControl", "KillPlayerClientRpc",
+                nameof(KillPlayerClientRpcPrefix));
 
             if (failures.Count > 0)
             {
@@ -83,6 +87,56 @@ namespace BoneroomsSpeedrunMod
             {
                 failures.Add(typeName + "." + methodName + ": " + ex.Message);
             }
+        }
+
+        private static void PatchPrefix(
+            List<string> failures, string typeName, string methodName, string prefixName)
+        {
+            try
+            {
+                Type targetType = AccessTools.TypeByName(typeName);
+                if (targetType == null)
+                {
+                    failures.Add("Type '" + typeName + "' was not found in the loaded assemblies.");
+                    return;
+                }
+
+                MethodInfo target = AccessTools.Method(targetType, methodName);
+                if (target == null)
+                {
+                    failures.Add("Method '" + typeName + "." + methodName + "' was not found.");
+                    return;
+                }
+
+                MethodInfo prefix = AccessTools.Method(typeof(Patches), prefixName);
+                if (prefix == null)
+                {
+                    failures.Add("Prefix method " + prefixName + " could not be resolved.");
+                    return;
+                }
+
+                _harmony.Patch(target, prefix: new HarmonyMethod(prefix));
+
+                HarmonyLib.Patches info = Harmony.GetPatchInfo(target);
+                if (info == null || !OwnsPatch(info.Prefixes))
+                {
+                    failures.Add("Harmony reported no error, but no prefix owned by '" + PluginInfo.Guid +
+                                 "' is attached to '" + targetType.FullName + "." + methodName + "'.");
+                }
+            }
+            catch (Exception ex)
+            {
+                failures.Add(typeName + "." + methodName + ": " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Practice god mode. Returning false skips the whole death: playerIsDead is
+        /// never set and scrPlayer.playerDeath never runs. Other players are untouched.
+        /// </summary>
+        internal static bool KillPlayerClientRpcPrefix(ulong playerId)
+        {
+            return !PracticeModule.ShouldBlockDeath(playerId);
         }
 
         private static bool OwnsPatch(IReadOnlyCollection<Patch> patches)

@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.4.0: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a host-only Practice mode with floor skip. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.5.0: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a Practice mode with floor skip, give fuses, god mode and infinite sprint. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below.
 
 ## Install
 
@@ -27,7 +27,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.4.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.5.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
@@ -66,10 +66,13 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 - Verification stamp in the timer overlay: mod version, graphics preset and LEGIT: ON, so a run video proves which mod version timed it. Overlay corner, scale, panel opacity and FPS in the stamp are configurable in the Speedrun tab. Milliseconds are always shown in the timer and cannot be turned off. The overlay corner buttons match the screen sides: Top-Left and Bottom-Left on the left, Top-Right and Bottom-Right on the right.
 - Copy Result button puts a plain text run summary on the clipboard for a speedrun.com submission comment. Export LiveSplit writes `bonerooms-livesplit.lss` with PB splits and best segments into the BepInEx config folder.
 - Practice tab with floor skip and jump to floor 1-24, host only. F9 skips a floor while the menu is closed, configurable in the BepInEx config Practice section. You are teleported into the elevator first, then the game generates the next floor. A client gets a host only message and nothing happens.
+- Practice Give Fuses button, host only: sets the fuse count to 999, enough for the whole game. The Practice tab shows the current count. A client gets a host only message and nothing happens.
+- Practice God Mode toggle: blocks your death at the game kill funnel, so entities, hazards and the elevator cannot kill you. Full effect as host or solo. As a client it only stops your local death while the host still registers it, so do not rely on it in someone else lobby. Fall damage in this game is a status effect, not death, and is not blocked.
+- Practice Infinite Sprint toggle: pins your stamina to full, the same thing the game host infinite stamina option does. Local player only, works as host or client. God Mode and Infinite Sprint start off every launch, are never saved on, and turning them off does not restore LEGIT.
 
 ## Practice mode and LEGIT: OFF
 
-Skip Floor and Jump to Floor live in the Practice tab and work only for the host, because the game floor transition is server only. Using either one latches LEGIT: OFF in the menu header and the timer stamp, in red, until the game restarts. Reset Timer does not clear it, and a new session in the same game process stays LEGIT: OFF.
+Skip Floor, Jump to Floor and Give Fuses live in the Practice tab and work only for the host, because the game floor transition and the fuse count are server only. God Mode and Infinite Sprint are local player toggles in the same tab. Using any practice tool latches LEGIT: OFF in the menu header and the timer stamp, in red, until the game restarts. Reset Timer does not clear it, and a new session in the same game process stays LEGIT: OFF.
 
 A practice session never updates the PB, best segments, counters or history. The skipped floor split is marked skipped and practice with no delta and no gold, the total timer keeps running for pacing, and the next floor timer starts when its doors open. Copy Result says LEGIT: OFF (practice) for such a session.
 

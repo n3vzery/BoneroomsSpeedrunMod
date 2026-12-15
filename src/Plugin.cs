@@ -11,7 +11,7 @@ namespace BoneroomsSpeedrunMod
     {
         internal const string Guid = "com.nevzery.bonerooms.speedrunmod";
         internal const string Name = "Bonerooms Speedrun Mod";
-        internal const string Version = "0.4.0";
+        internal const string Version = "0.5.0";
     }
 
     /// <summary>BepInEx entry point. Wiring only: behaviour lives in the modules.</summary>

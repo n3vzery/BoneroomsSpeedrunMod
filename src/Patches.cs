@@ -43,6 +43,8 @@ namespace BoneroomsSpeedrunMod
                 nameof(PlayerFixedUpdatePostfix));
             PatchPrefix(failures, "scrGameControllerEscape", "GenerateDungeonClientRpc",
                 nameof(GenerateDungeonClientRpcPrefix));
+            PatchPrefix(failures, "scrGameControllerEscape", "DoSpawning",
+                nameof(DoSpawningPrefix));
 
             if (failures.Count > 0)
             {
@@ -155,14 +157,24 @@ namespace BoneroomsSpeedrunMod
         }
 
         /// <summary>
-        /// Practice Restart Floor same seed. No-op unless a restart is pending on
-        /// the host, then swaps the rolled seed and dungeon type arguments back to
-        /// the captured ones before the RPC is serialized.
+        /// Floor generation on the host: Practice Restart Floor swaps the rolled
+        /// seed and dungeon type back to the captured ones, seeded runs replace
+        /// them with master-seed derivations. Both before RPC serialization.
         /// </summary>
         internal static void GenerateDungeonClientRpcPrefix(
-            ref int seed, ref int dungeonType)
+            object __instance, ref int seed, int floor, ref int dungeonType)
         {
-            PracticeModule.OnGenerateDungeon(ref seed, ref dungeonType);
+            PracticeModule.OnGenerateDungeon(__instance, ref seed, floor, ref dungeonType);
+        }
+
+        /// <summary>
+        /// Seeded runs: reseed UnityEngine.Random before fuse and loot placement.
+        /// DoSpawning is an iterator, the prefix runs at the StartCoroutine call
+        /// and the body starts in the same call. No-op outside seeded host runs.
+        /// </summary>
+        internal static void DoSpawningPrefix(object __instance)
+        {
+            SeedModule.OnDoSpawning(__instance);
         }
 
         private static bool OwnsPatch(IReadOnlyCollection<Patch> patches)

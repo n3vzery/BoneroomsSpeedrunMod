@@ -88,6 +88,8 @@ namespace BoneroomsSpeedrunMod
         private GUIStyle _splitBehindStyle;
         private GUIStyle _splitGoldStyle;
         private Vector2 _speedrunScroll;
+        private string _seedInput = string.Empty;
+        private GUIStyle _textFieldStyle;
 
         private enum Preset
         {
@@ -247,6 +249,9 @@ namespace BoneroomsSpeedrunMod
             GUILayout.EndHorizontal();
 
             DrawAccentLine();
+
+            // Mandatory seed display: visible on every tab, live floor seed included.
+            GUILayout.Label(SeedModule.DisplayLine, _infoStyle);
 
             _activeTab = GUILayout.Toolbar(_activeTab, TabNames, _buttonStyle, GUILayout.Height(24f));
             GUILayout.Space(8f);
@@ -466,6 +471,39 @@ namespace BoneroomsSpeedrunMod
         private void DrawSpeedrunTab()
         {
             _speedrunScroll = GUILayout.BeginScrollView(_speedrunScroll);
+            GUILayout.Label("SEED", _sectionStyle);
+            GUILayout.Label("Same seed, same floors. Host only.", _labelStyle);
+            GUILayout.Label("Seed: " + SeedModule.StateText, _labelStyle);
+            GUILayout.BeginHorizontal();
+            _seedInput = GUILayout.TextField(_seedInput, 12, _textFieldStyle, GUILayout.Width(150f));
+            if (GUILayout.Button("Apply Seed", _buttonStyle, GUILayout.Height(24f)))
+            {
+                if (int.TryParse(_seedInput.Trim(), out int masterSeed))
+                {
+                    SeedModule.Apply(masterSeed);
+                }
+                else
+                {
+                    PracticeModule.ShowMessage("Seed: enter a whole number.");
+                }
+            }
+
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Random Seed", _buttonStyle, GUILayout.Height(24f)))
+            {
+                _seedInput = SeedModule.RandomMasterSeed().ToString();
+            }
+
+            if (GUILayout.Button("Clear Seed", _buttonStyle, GUILayout.Height(24f)))
+            {
+                SeedModule.Clear();
+            }
+
+            GUILayout.EndHorizontal();
+            GUILayout.Label("Change seed before the run, not mid-run.", _labelStyle);
+            GUILayout.Space(8f);
+
             GUILayout.Label("DOUBLE TIMER", _sectionStyle);
             GUILayout.Label("Floor: doors open to FLOOR CLEARED. Total: to GAME OVER.", _labelStyle);
             GUILayout.Space(4f);
@@ -535,35 +573,41 @@ namespace BoneroomsSpeedrunMod
                 TimerModule.Format(TimerModule.FloorSeconds), _labelStyle);
 
             GUILayout.Space(8f);
-            GUILayout.Label("PERSONAL BEST", _sectionStyle);
-            if (RunStats.HasPb)
+            bool pbSeeded = SeedModule.Active;
+            GUILayout.Label(
+                pbSeeded ? "PERSONAL BEST (SEEDED)" : "PERSONAL BEST (RANDOM)", _sectionStyle);
+            if (RunStats.HasPb(pbSeeded))
             {
                 GUILayout.Label(
-                    "PB   " + TimerModule.Format(RunStats.PbTotalSeconds) +
-                    "   (" + RunStats.PbFloorCount + " floors)", _labelStyle);
+                    "PB   " + TimerModule.Format(RunStats.PbTotalSeconds(pbSeeded)) +
+                    "   (" + RunStats.PbFloorCount(pbSeeded) + " floors)", _labelStyle);
             }
             else
             {
                 GUILayout.Label("No PB yet.", _labelStyle);
             }
 
-            if (RunStats.BestSegmentCount > 0)
+            if (RunStats.BestSegmentCount(pbSeeded) > 0)
             {
                 GUILayout.Label(
-                    "Sum of best   " + TimerModule.Format(RunStats.SumOfBestSeconds) +
-                    "   (" + RunStats.BestSegmentCount + " floors)", _labelStyle);
+                    "Sum of best   " + TimerModule.Format(RunStats.SumOfBestSeconds(pbSeeded)) +
+                    "   (" + RunStats.BestSegmentCount(pbSeeded) + " floors)", _labelStyle);
             }
 
             GUILayout.Label(
-                "Attempts " + RunStats.Attempts +
-                "   Resets " + RunStats.Resets +
-                "   Finished " + RunStats.FinishedRuns, _labelStyle);
+                "Attempts " + RunStats.Attempts(pbSeeded) +
+                "   Resets " + RunStats.Resets(pbSeeded) +
+                "   Finished " + RunStats.FinishedRuns(pbSeeded), _labelStyle);
 
             if (TimerModule.RunFinished && TimerModule.Splits.Count > 0)
             {
                 GUILayout.Space(8f);
                 GUILayout.Label("RUN SUMMARY", _sectionStyle);
                 GUILayout.Label("Total   " + TimerModule.Format(TimerModule.TotalSeconds), _labelStyle);
+                if (TimerModule.RunSeeded)
+                {
+                    GUILayout.Label("Seed   " + TimerModule.RunMasterSeed, _labelStyle);
+                }
                 GUILayout.Label(
                     "Best floor   " + TimerModule.Format(TimerModule.BestFloorSeconds) +
                     "   Worst floor   " + TimerModule.Format(TimerModule.WorstFloorSeconds), _labelStyle);
@@ -640,7 +684,7 @@ namespace BoneroomsSpeedrunMod
             {
                 try
                 {
-                    RunStats.ExportLiveSplit();
+                    RunStats.ExportLiveSplit(SeedModule.Active);
                 }
                 catch (Exception ex)
                 {
@@ -845,7 +889,8 @@ namespace BoneroomsSpeedrunMod
             int firstSplit = TimerModule.Splits.Count - splitRows;
 
             bool showStamp = ModConfig.TimerShowStamp.Value || PracticeModule.Message != null;
-            bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb && !PracticeModule.LegitOff;
+            bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb(TimerModule.RunSeeded)
+                && !PracticeModule.LegitOff;
 
             string totalText = TimerModule.Format(TimerModule.TotalSeconds);
             string floorText = "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
@@ -855,14 +900,14 @@ namespace BoneroomsSpeedrunMod
             GUIStyle paceStyle = _timerSplitStyle;
             if (showPace)
             {
-                paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds);
+                paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds(TimerModule.RunSeeded));
                 int paceFloor = TimerModule.Splits.Count > 0
                     ? TimerModule.Splits[TimerModule.Splits.Count - 1].Floor
                     : 0;
                 if (paceFloor > 0
                     && RunStats.TryGetPaceDelta(
                         paceFloor, TimerModule.Splits[TimerModule.Splits.Count - 1].TotalSeconds,
-                        out double paceDelta))
+                        TimerModule.RunSeeded, out double paceDelta))
                 {
                     paceText += "   pace " + TimerModule.FormatDelta(paceDelta);
                     paceStyle = paceDelta < 0d ? _timerSplitAheadStyle
@@ -910,6 +955,7 @@ namespace BoneroomsSpeedrunMod
             {
                 string stamp = "v" + PluginInfo.Version + " | " + PresetName() +
                     (PracticeModule.LegitOff ? " | LEGIT: OFF" : " | LEGIT: ON") +
+                    (TimerModule.RunSeeded ? " | SEED " + TimerModule.RunMasterSeed : string.Empty) +
                     PracticeModule.ActiveFlags;
                 if (ModConfig.TimerShowFps.Value)
                 {
@@ -1147,6 +1193,11 @@ namespace BoneroomsSpeedrunMod
             _valueStyle.fontSize = 12;
             _valueStyle.fontStyle = FontStyle.Bold;
             _valueStyle.normal.textColor = AccentColor;
+
+            _textFieldStyle = new GUIStyle(GUI.skin.textField);
+            _textFieldStyle.fontSize = 12;
+            _textFieldStyle.normal.textColor = TextColor;
+            _textFieldStyle.focused.textColor = TextColor;
 
             _toggleStyle = new GUIStyle(GUI.skin.toggle);
             _toggleStyle.fontSize = 12;

@@ -703,16 +703,69 @@ namespace BoneroomsSpeedrunMod
         /// Restart Floor on the host; the first call is the server send, so replaced
         /// arguments are what clients receive and what the host loopback executes.
         /// </summary>
-        internal static void OnGenerateDungeon(ref int seed, ref int dungeonType)
+        internal static void OnGenerateDungeon(
+            object escape, ref int seed, int floor, ref int dungeonType)
         {
-            if (!_pendingSameSeed) return;
-            _pendingSameSeed = false;
-            SpeedrunModPlugin.Log.LogInfo(
-                "Practice: restart floor forcing seed " + _pendingSeed +
-                " and dungeon type " + _pendingDungeonType +
-                " (rolled seed " + seed + ", type " + dungeonType + ").");
-            seed = _pendingSeed;
-            dungeonType = _pendingDungeonType;
+            if (_pendingSameSeed)
+            {
+                // Restart wins over seeded derivation. In seeded mode both agree:
+                // the captured seed is the derived seed of the same floor.
+                _pendingSameSeed = false;
+                SeedModule.NotifyGenerated(floor);
+                SpeedrunModPlugin.Log.LogInfo(
+                    "Practice: restart floor forcing seed " + _pendingSeed +
+                    " and dungeon type " + _pendingDungeonType +
+                    " (rolled seed " + seed + ", type " + dungeonType + ").");
+                seed = _pendingSeed;
+                dungeonType = _pendingDungeonType;
+                return;
+            }
+
+            SeedModule.OnGenerateDungeon(escape, ref seed, floor, ref dungeonType);
+        }
+
+        /// <summary>Host check for SeedModule, same reflection path as practice.</summary>
+        internal static bool IsServerHost()
+        {
+            return IsServer();
+        }
+
+        /// <summary>Connected to a session as a client, not the host.</summary>
+        internal static bool IsConnectedClient()
+        {
+            try
+            {
+                Type networkManagerType = CachedType("Unity.Netcode.NetworkManager");
+                object singleton = networkManagerType == null
+                    ? null
+                    : CachedProperty(networkManagerType, "Singleton")?.GetValue(null);
+                if (singleton == null)
+                {
+                    return false;
+                }
+
+                object listening = CachedProperty(singleton.GetType(), "IsListening")
+                    ?.GetValue(singleton);
+                return listening is bool listeningValue && listeningValue && !IsServer();
+            }
+            catch (Exception ex)
+            {
+                Warn("Practice: client check failed: ", "Practice: client check failed: " + ex.Message);
+                return false;
+            }
+        }
+
+        /// <summary>Overlay message for SeedModule, same slot as practice messages.</summary>
+        internal static void ShowMessage(string message)
+        {
+            SetMessage(message);
+        }
+
+        /// <summary>Latch LEGIT: OFF from outside practice, seed switching mid-run.</summary>
+        internal static void LatchLegitOff(string message)
+        {
+            _legitOff = true;
+            SetMessage(message);
         }
 
         /// <summary>

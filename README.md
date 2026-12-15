@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.6.2: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a Practice mode with floor skip, give fuses, god mode, infinite sprint, fly, noclip, no monsters, restart floor with the same seed, teleport to fuse box and kill all monsters. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below. Menu help is one short line per function since 0.6.2.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.7.0: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, seeded runs where one master seed gives everyone the same floors, plus a Practice mode with floor skip, give fuses, god mode, infinite sprint, fly, noclip, no monsters, restart floor with the same seed, teleport to fuse box and kill all monsters. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below. Menu help is one short line per function since 0.6.2.
 
 ## Install
 
@@ -27,7 +27,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.6.2.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.7.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
@@ -74,6 +74,14 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 - Practice Kill All Monsters button, host only: one-time removal of every monster and the ghost, spawns then continue on their normal timer.
 - Practice No Monsters toggle, host only: enemy spawn is turned off, existing monsters and the ghost are removed, and nothing respawns while it stays on. A client gets a host only message and nothing happens. Turning it off resumes normal spawns. Starts off every launch and is never saved on.
 - Practice Fly toggle (F11) and Noclip toggle (F12), configurable in the BepInEx config Practice section, hotkeys work while the menu is closed. WASD moves along your look direction including pitch, Space goes up, Ctrl or C goes down, Shift boosts speed x2.5. Fly Speed slider in the Practice tab, 2 to 30 m/s, default 8. Noclip implies fly movement and passes through walls and floors; turning fly off while noclip is on keeps noclip flight. Fly out of geometry before turning noclip off: restoring the collider inside a wall can leave you stuck, floor skip recovers you. Turning both off mid-air restores gravity and collider exactly and you fall normally. Local player only; as a client, network sync may rubber-band you back, so fly and noclip are reliable as host or solo. Both toggles start off every launch and are never saved on.
+
+## Seeded runs
+
+The Speedrun tab SEED section takes a master seed, any whole number. Same seed, same floors: floor layout, dungeon type, fuse and loot placement are derived from the master seed and the floor number, so everyone who enters the same seed plays the same run, floor after floor. Only the host needs the mod; vanilla clients receive the seeded floors from the host as usual. A client applying a seed gets a host only message and nothing activates.
+
+Seeded mode is not practice: LEGIT stays ON and the timer stamp shows the seed, for example `SEED 12345`. PB, best segments, counters and history are tracked separately for seeded runs, so a seeded run never overwrites the random PB, and Copy Result includes the seed. Treat seeded as its own category: seeds can be hunted, so seeded times do not belong next to random times.
+
+The menu header always shows the seed state on every tab, including the live floor seed in random mode, so any layout can be identified and reproduced later. Apply or clear the seed before the run starts: changing or clearing it mid-run latches LEGIT: OFF. Enemy spawn timing and types during a floor are not fully fixed by the seed, they also depend on elapsed time and player actions.
 
 ## Practice mode and LEGIT: OFF
 

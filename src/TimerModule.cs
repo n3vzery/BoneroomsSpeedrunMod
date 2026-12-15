@@ -53,6 +53,8 @@ namespace BoneroomsSpeedrunMod
         private static double _floorStartTime;
         private static double _finalTotalSeconds;
         private static double _lastFloorSeconds;
+        private static bool _runSeeded;
+        private static int _runMasterSeed;
         private static bool _lastRunWasNewPb;
         private static double _lastRunPbDeltaSeconds;
         private static bool _lastRunHasPbDelta;
@@ -64,6 +66,11 @@ namespace BoneroomsSpeedrunMod
         internal static bool RunFinished => _runFinished;
 
         internal static bool FloorActive => _floorActive;
+
+        /// <summary>Seeded mode snapshot of the current or last run.</summary>
+        internal static bool RunSeeded => _runSeeded;
+
+        internal static int RunMasterSeed => _runMasterSeed;
 
         internal static int CurrentFloor => _currentFloor;
 
@@ -95,9 +102,11 @@ namespace BoneroomsSpeedrunMod
             bool startsNewRun = floor <= 1 || !_runActive || _runFinished;
             if (startsNewRun)
             {
+                _runSeeded = SeedModule.Active;
+                _runMasterSeed = SeedModule.MasterSeed;
                 if ((!_runActive || _runFinished) && !PracticeModule.LegitOff)
                 {
-                    RunStats.OnRunStarted();
+                    RunStats.OnRunStarted(_runSeeded);
                 }
 
                 _lastRunWasNewPb = false;
@@ -146,7 +155,7 @@ namespace BoneroomsSpeedrunMod
             };
             if (!split.Practice)
             {
-                RunStats.RegisterSplit(split);
+                RunStats.RegisterSplit(split, _runSeeded);
             }
             SplitsList.Add(split);
 
@@ -173,6 +182,7 @@ namespace BoneroomsSpeedrunMod
 
             _runFinished = true;
             _finalTotalSeconds = now - _runStartTime;
+            SeedModule.NotifyRunEnded();
             if (PracticeModule.LegitOff)
             {
                 // Practice sessions never touch PB, best segments, counters or history.
@@ -184,9 +194,11 @@ namespace BoneroomsSpeedrunMod
                 return;
             }
 
-            bool hadPb = RunStats.HasPb && RunStats.PbFloorCount == SplitsList.Count;
-            double previousPbTotal = RunStats.PbTotalSeconds;
-            _lastRunWasNewPb = RunStats.OnRunFinished(SplitsList, _finalTotalSeconds, _currentFloor);
+            bool hadPb = RunStats.HasPb(_runSeeded)
+                && RunStats.PbFloorCount(_runSeeded) == SplitsList.Count;
+            double previousPbTotal = RunStats.PbTotalSeconds(_runSeeded);
+            _lastRunWasNewPb = RunStats.OnRunFinished(
+                SplitsList, _finalTotalSeconds, _currentFloor, _runSeeded, _runMasterSeed);
             _lastRunHasPbDelta = hadPb;
             _lastRunPbDeltaSeconds = hadPb ? _finalTotalSeconds - previousPbTotal : 0d;
             SpeedrunModPlugin.Log.LogInfo(
@@ -199,8 +211,11 @@ namespace BoneroomsSpeedrunMod
         {
             if (!PracticeModule.LegitOff && _runActive && !_runFinished && (SplitsList.Count > 0 || TotalSeconds > 5d))
             {
-                RunStats.OnRunReset(SplitsList, TotalSeconds, _currentFloor);
+                RunStats.OnRunReset(
+                    SplitsList, TotalSeconds, _currentFloor, _runSeeded, _runMasterSeed);
             }
+
+            SeedModule.NotifyRunEnded();
 
             _runActive = false;
             _runFinished = false;
@@ -376,6 +391,11 @@ namespace BoneroomsSpeedrunMod
             if (_runFinished && _lastRunWasNewPb)
             {
                 text.AppendLine("New PB.");
+            }
+
+            if (_runSeeded)
+            {
+                text.AppendLine("Seed: " + _runMasterSeed + " (seeded run).");
             }
 
             text.Append(

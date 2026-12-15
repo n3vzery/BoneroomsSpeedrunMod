@@ -41,6 +41,8 @@ namespace BoneroomsSpeedrunMod
                 nameof(KillPlayerClientRpcPrefix));
             PatchPostfix(failures, "scrPlayer", "FixedUpdate",
                 nameof(PlayerFixedUpdatePostfix));
+            PatchPrefix(failures, "scrGameControllerEscape", "GenerateDungeonClientRpc",
+                nameof(GenerateDungeonClientRpcPrefix));
 
             if (failures.Count > 0)
             {
@@ -150,6 +152,17 @@ namespace BoneroomsSpeedrunMod
         internal static void PlayerFixedUpdatePostfix(object __instance)
         {
             PracticeModule.OnPlayerFixedUpdate(__instance);
+        }
+
+        /// <summary>
+        /// Practice Restart Floor same seed. No-op unless a restart is pending on
+        /// the host, then swaps the rolled seed and dungeon type arguments back to
+        /// the captured ones before the RPC is serialized.
+        /// </summary>
+        internal static void GenerateDungeonClientRpcPrefix(
+            ref int seed, ref int dungeonType)
+        {
+            PracticeModule.OnGenerateDungeon(ref seed, ref dungeonType);
         }
 
         private static bool OwnsPatch(IReadOnlyCollection<Patch> patches)

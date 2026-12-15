@@ -37,6 +37,12 @@ namespace BoneroomsSpeedrunMod
         private static bool _pending;
         private static float _pendingAt;
         private static int _pendingTargetFloor;
+        // Restart Floor same seed: captured at request time, consumed by the
+        // GenerateDungeonClientRpc prefix, which replaces the rolled seed and
+        // dungeon type arguments before the RPC is serialized to clients.
+        private static bool _pendingSameSeed;
+        private static int _pendingSeed;
+        private static int _pendingDungeonType;
         private static string _message;
         private static float _messageUntil;
         private static bool _godMode;
@@ -517,14 +523,44 @@ namespace BoneroomsSpeedrunMod
             }
         }
 
-        private static void SweepMonsters()
+        /// <summary>
+        /// One-time Kill All Monsters, host only. Despawns every enemyList entry and
+        /// the ghost exactly like the No Monsters sweep, but leaves enemySpawnTime
+        /// alone, so normal spawns resume on their own timer. A client attempt
+        /// changes nothing and leaves LEGIT as it was.
+        /// </summary>
+        internal static void KillAllMonsters()
+        {
+            object escape = GetEscapeScript();
+            if (escape == null)
+            {
+                SetMessage("Practice kill monsters: no active session.");
+                return;
+            }
+            if (!IsServer())
+            {
+                SetMessage("Practice kill monsters: host only.");
+                SpeedrunModPlugin.Log.LogInfo("Practice: kill monsters refused, not the host.");
+                return;
+            }
+            int removed = SweepMonsters(pinSpawnTimer: false);
+            _legitOff = true;
+            SetMessage("Practice: killed " + removed + " monster(s). Spawns continue. LEGIT: OFF.");
+            SpeedrunModPlugin.Log.LogInfo(
+                "Practice: kill all monsters removed " + removed + ", LEGIT latched OFF.");
+        }
+
+        private static int SweepMonsters(bool pinSpawnTimer = true)
         {
             try
             {
                 object escape = GetEscapeScript();
-                if (escape == null || !IsServer()) return;
+                if (escape == null || !IsServer()) return 0;
                 Type type = escape.GetType();
-                CachedField(type, "enemySpawnTime")?.SetValue(escape, 360000f);
+                if (pinSpawnTimer)
+                {
+                    CachedField(type, "enemySpawnTime")?.SetValue(escape, 360000f);
+                }
 
                 int removed = 0;
                 if (CachedField(type, "enemyList")?.GetValue(escape) is IList enemies)
@@ -546,15 +582,17 @@ namespace BoneroomsSpeedrunMod
                     CachedField(type, "entity")?.SetValue(escape, null);
                 }
 
-                if (removed > 0)
+                if (removed > 0 && pinSpawnTimer)
                 {
                     SpeedrunModPlugin.Log.LogInfo(
                         "Practice: no monsters removed " + removed + " monster(s).");
                 }
+                return removed;
             }
             catch (Exception ex)
             {
-                Warn("nomob-sweep", "Practice: no monsters sweep failed: " + ex.Message);
+                Warn("nomob-sweep", "Practice: monster sweep failed: " + ex.Message);
+                return 0;
             }
         }
 
@@ -573,6 +611,108 @@ namespace BoneroomsSpeedrunMod
             // Despawn(bool destroy = true) in Netcode; pass true explicitly.
             despawn.Invoke(networkObject, new object[] { true });
             return true;
+        }
+
+        /// <summary>
+        /// Teleport the local player to the current floor fuse box. The game has its
+        /// own teleportToFuseBox() (fuseBoxScript.transform.position + forward, sent
+        /// as a ClientRpc to the local client), but a ClientRpc can only be invoked
+        /// by the server, so the mod moves the local player directly to the same
+        /// spot and faces the box. That works as host or client; as a client,
+        /// network sync may rubber-band the player back, same limit as fly. No fuse
+        /// box or no player means nothing happened and LEGIT stays as it was.
+        /// </summary>
+        internal static void TeleportToFuseBox()
+        {
+            try
+            {
+                object escape = GetEscapeScript();
+                object fuseBox = escape == null ? null
+                    : CachedField(escape.GetType(), "fuseBoxScript")?.GetValue(escape);
+                object player = EnsureLocalPlayer();
+                if (fuseBox == null || (fuseBox is UnityEngine.Object uo && uo == null)
+                    || !(fuseBox is Component fuseComponent) || player == null
+                    || !(player is Component playerComponent))
+                {
+                    SetMessage("Practice teleport: no fuse box on this floor.");
+                    return;
+                }
+
+                Transform fuseTransform = fuseComponent.transform;
+                Vector3 target = fuseTransform.position + fuseTransform.forward * 1.2f;
+                playerComponent.transform.position = target;
+
+                Type playerType = player.GetType();
+                object body = CachedField(playerType, "rigidBody")?.GetValue(player);
+                if (body != null)
+                {
+                    CachedProperty(body.GetType(), "position")?.SetValue(body, target);
+                    CachedProperty(body.GetType(), "linearVelocity")
+                        ?.SetValue(body, Vector3.zero);
+                }
+                CachedField(playerType, "fallSpeed")?.SetValue(player, 0f);
+
+                Vector3 toFuse = fuseTransform.position - target;
+                toFuse.y = 0f;
+                if (toFuse.sqrMagnitude > 0.001f)
+                {
+                    playerComponent.transform.rotation =
+                        Quaternion.LookRotation(toFuse.normalized);
+                }
+
+                _legitOff = true;
+                SetMessage("Practice: teleported to the fuse box. LEGIT: OFF.");
+                SpeedrunModPlugin.Log.LogInfo(
+                    "Practice: teleported to fuse box, LEGIT latched OFF.");
+            }
+            catch (Exception ex)
+            {
+                SetMessage("Practice teleport failed, see the BepInEx log.");
+                SpeedrunModPlugin.Log.LogError("Practice: teleport to fuse box failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Restart the current floor with the same seed and dungeon type, host only.
+        /// CleanupFloor rolls a fresh gC.gameSeed and a weighted random dungeonType,
+        /// then calls GenerateDungeonClientRpc(seed, currentFloor, dungeonType).
+        /// The mod captures the live seed and type here and a Harmony prefix on that
+        /// RPC swaps the arguments back before they are serialized, so every client
+        /// regenerates the identical floor. Floor number goes through the jump path
+        /// (currentFloor set to N - 1, CleanupFloor increments to N).
+        /// </summary>
+        internal static void RestartFloor()
+        {
+            object escape = GetEscapeScript();
+            if (escape == null)
+            {
+                SetMessage("Practice restart: no active session.");
+                return;
+            }
+            object floor = CachedField(escape.GetType(), "currentFloor")?.GetValue(escape);
+            if (!(floor is int currentFloor) || currentFloor < 1)
+            {
+                SetMessage("Practice restart: no floor generated yet.");
+                return;
+            }
+            RequestSkip(currentFloor, sameSeed: true);
+        }
+
+        /// <summary>
+        /// GenerateDungeonClientRpc prefix. Only fires its swap for a pending
+        /// Restart Floor on the host; the first call is the server send, so replaced
+        /// arguments are what clients receive and what the host loopback executes.
+        /// </summary>
+        internal static void OnGenerateDungeon(ref int seed, ref int dungeonType)
+        {
+            if (!_pendingSameSeed) return;
+            _pendingSameSeed = false;
+            SpeedrunModPlugin.Log.LogInfo(
+                "Practice: restart floor forcing seed " + _pendingSeed +
+                " and dungeon type " + _pendingDungeonType +
+                " (rolled seed " + seed + ", type " + dungeonType + ").");
+            seed = _pendingSeed;
+            dungeonType = _pendingDungeonType;
         }
 
         /// <summary>
@@ -750,7 +890,7 @@ namespace BoneroomsSpeedrunMod
             RequestSkip(Mathf.Clamp(targetFloor, 1, 24));
         }
 
-        private static void RequestSkip(int targetFloor)
+        private static void RequestSkip(int targetFloor, bool sameSeed = false)
         {
             if (Busy)
             {
@@ -780,15 +920,30 @@ namespace BoneroomsSpeedrunMod
                 return;
             }
 
+            if (sameSeed)
+            {
+                // Capture before the transition rolls a new seed in CleanupFloor.
+                object gameControl = GetGameControl();
+                object seed = gameControl == null ? null
+                    : CachedField(gameControl.GetType(), "gameSeed")?.GetValue(gameControl);
+                object dungeonType =
+                    CachedField(escape.GetType(), "currentDungeonType")?.GetValue(escape);
+                _pendingSeed = seed is int seedValue ? seedValue : 0;
+                _pendingDungeonType = dungeonType is int typeValue ? typeValue : 0;
+                _pendingSameSeed = true;
+            }
+
             // Put the local player inside the elevator first, then wait a beat so the teleport
             // and the overlap check settle before CleanupFloor protects elevator contents.
             InvokeNoArgs(escape, "teleportToElevator");
             _pending = true;
             _pendingAt = Time.unscaledTime + TeleportDelaySeconds;
             _pendingTargetFloor = targetFloor;
-            SetMessage(targetFloor > 0
-                ? "Practice: jumping to floor " + targetFloor + "..."
-                : "Practice: skipping floor...");
+            SetMessage(sameSeed
+                ? "Practice: restarting floor " + targetFloor + " with the same seed..."
+                : targetFloor > 0
+                    ? "Practice: jumping to floor " + targetFloor + "..."
+                    : "Practice: skipping floor...");
         }
 
         /// <summary>Called every frame from the menu behaviour. Executes a due pending skip.</summary>
@@ -875,6 +1030,7 @@ namespace BoneroomsSpeedrunMod
             catch (Exception ex)
             {
                 _busy = false;
+                _pendingSameSeed = false;
                 SetMessage("Practice skip failed, see the BepInEx log.");
                 SpeedrunModPlugin.Log.LogError("Practice: startFloorChange failed: " + ex.Message);
                 return;

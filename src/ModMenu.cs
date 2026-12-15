@@ -82,6 +82,8 @@ namespace BoneroomsSpeedrunMod
         private GUIStyle _timerSplitBehindStyle;
         private GUIStyle _timerSplitGoldStyle;
         private GUIStyle _timerStampStyle;
+        private GUIStyle _timerStampOffStyle;
+        private readonly GUIContent _measureContent = new GUIContent();
         private GUIStyle _splitAheadStyle;
         private GUIStyle _splitBehindStyle;
         private GUIStyle _splitGoldStyle;
@@ -705,6 +707,24 @@ namespace BoneroomsSpeedrunMod
             }
 
             GUILayout.Space(10f);
+            GUILayout.Label("RESTART AND TELEPORT", _sectionStyle);
+            if (GUILayout.Button("Restart Floor (same seed, host only)", _buttonStyle, GUILayout.Height(30f)))
+            {
+                PracticeModule.RestartFloor();
+            }
+            GUILayout.Label(
+                "Regenerates the current floor with the same seed and dungeon type, " +
+                "so the layout is identical. Host only. You are teleported into " +
+                "the elevator first, like a skip.", _labelStyle);
+            if (GUILayout.Button("Teleport to Fuse Box", _buttonStyle, GUILayout.Height(30f)))
+            {
+                PracticeModule.TeleportToFuseBox();
+            }
+            GUILayout.Label(
+                "Moves you in front of the current floor fuse box. Local player " +
+                "only; as a client, network sync may rubber-band you back.", _labelStyle);
+
+            GUILayout.Space(10f);
             GUILayout.Label("FUSES - HOST ONLY", _sectionStyle);
             int? fuses = PracticeModule.CurrentFuses();
             GUILayout.Label(
@@ -777,7 +797,14 @@ namespace BoneroomsSpeedrunMod
                 "Both toggles start off every launch.", _labelStyle);
 
             GUILayout.Space(10f);
-            GUILayout.Label("NO MONSTERS - HOST ONLY", _sectionStyle);
+            GUILayout.Label("MONSTERS - HOST ONLY", _sectionStyle);
+            if (GUILayout.Button("Kill All Monsters", _buttonStyle, GUILayout.Height(30f)))
+            {
+                PracticeModule.KillAllMonsters();
+            }
+            GUILayout.Label(
+                "One-time: removes every monster and the ghost right now, spawns " +
+                "then continue on their normal timer. Host only.", _labelStyle);
             bool noMonsters = GUILayout.Toggle(
                 PracticeModule.NoMonsters, "  No Monsters", _toggleStyle);
             if (noMonsters != PracticeModule.NoMonsters)
@@ -820,6 +847,12 @@ namespace BoneroomsSpeedrunMod
         /// Double timer overlay: total run time on top, current floor time below,
         /// finished splits under that. Display only, drawn also while the menu is closed.
         /// </summary>
+        private float MeasureLine(string text, GUIStyle style)
+        {
+            _measureContent.text = text;
+            return style.CalcSize(_measureContent).x;
+        }
+
         private void DrawTimerOverlay()
         {
             if (!ModConfig.TimerOverlay.Value || !TimerModule.RunActive)
@@ -829,6 +862,17 @@ namespace BoneroomsSpeedrunMod
 
             float scale = Mathf.Clamp(ModConfig.TimerScale.Value, 0.70f, 1.50f);
 
+            // Font sizes first: every line below is measured with its real style,
+            // so the panel width follows the text instead of a fixed guess.
+            _timerTotalStyle.fontSize = Mathf.RoundToInt(22f * scale);
+            _timerFloorStyle.fontSize = Mathf.RoundToInt(15f * scale);
+            _timerSplitStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerSplitAheadStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerSplitBehindStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerSplitGoldStyle.fontSize = Mathf.RoundToInt(13f * scale);
+            _timerStampStyle.fontSize = Mathf.RoundToInt(11f * scale);
+            _timerStampOffStyle.fontSize = Mathf.RoundToInt(11f * scale);
+
             // Overlay shows only the last N splits, the run can reach about 24 floors.
             int splitRows = ModConfig.TimerSplits.Value
                 ? Math.Min(TimerModule.Splits.Count, Math.Max(1, ModConfig.TimerSplitRows.Value))
@@ -837,56 +881,19 @@ namespace BoneroomsSpeedrunMod
 
             bool showStamp = ModConfig.TimerShowStamp.Value || PracticeModule.Message != null;
             bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb && !PracticeModule.LegitOff;
-            // Wider while practice flags ride in the stamp, scaled by flag text length
-            // so GOD, INF SPRINT, FLY and NOCLIP all fit on one line.
-            float width = (260f + PracticeModule.ActiveFlags.Length * 7f) * scale;
-            // Height from the actual line count with real padding, so the last split row
-            // never sits on the panel edge or under the game HUD below it.
-            float topPad = 6f * scale;
-            float totalRow = 26f * scale;
-            float floorRow = 22f * scale;
-            float paceRow = showPace ? 18f * scale : 0f;
-            float splitRow = 18f * scale;
-            float stampRow = showStamp ? 16f * scale : 0f;
-            float bottomPad = 8f * scale;
-            float height = topPad + totalRow + floorRow + paceRow + splitRows * splitRow + stampRow + bottomPad;
 
-            int corner = Mathf.Clamp(ModConfig.TimerCorner.Value, 0, 3);
-            float rectX = corner == 1 || corner == 3 ? 10f : Screen.width - width - 10f;
-            float rectY = corner >= 2 ? Screen.height - height - 10f : 10f;
-            Rect rect = new Rect(rectX, rectY, width, height);
+            string totalText = TimerModule.Format(TimerModule.TotalSeconds);
+            string floorText = "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
+                TimerModule.Format(TimerModule.FloorSeconds);
 
-            Color previousColor = GUI.color;
-            GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp(ModConfig.TimerOpacity.Value, 0.20f, 1f) / 0.65f);
-            GUI.DrawTexture(rect, _overlayTexture);
-            GUI.color = previousColor;
-
-            _timerTotalStyle.fontSize = Mathf.RoundToInt(22f * scale);
-            _timerFloorStyle.fontSize = Mathf.RoundToInt(15f * scale);
-            _timerSplitStyle.fontSize = Mathf.RoundToInt(13f * scale);
-            _timerSplitAheadStyle.fontSize = Mathf.RoundToInt(13f * scale);
-            _timerSplitBehindStyle.fontSize = Mathf.RoundToInt(13f * scale);
-            _timerSplitGoldStyle.fontSize = Mathf.RoundToInt(13f * scale);
-            _timerStampStyle.fontSize = Mathf.RoundToInt(11f * scale);
-
-            float x = rect.x + 10f * scale;
-            float innerWidth = width - 20f * scale;
-            float y = rect.y + topPad;
-            GUI.Label(new Rect(x, y, innerWidth, totalRow),
-                TimerModule.Format(TimerModule.TotalSeconds), _timerTotalStyle);
-            y += totalRow;
-            GUI.Label(new Rect(x, y, innerWidth, floorRow),
-                "FLOOR " + Math.Max(TimerModule.CurrentFloor, 1) + "   " +
-                TimerModule.Format(TimerModule.FloorSeconds), _timerFloorStyle);
-            y += floorRow;
-
+            string paceText = null;
+            GUIStyle paceStyle = _timerSplitStyle;
             if (showPace)
             {
-                string paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds);
+                paceText = "PB " + TimerModule.Format(RunStats.PbTotalSeconds);
                 int paceFloor = TimerModule.Splits.Count > 0
                     ? TimerModule.Splits[TimerModule.Splits.Count - 1].Floor
                     : 0;
-                GUIStyle paceStyle = _timerSplitStyle;
                 if (paceFloor > 0
                     && RunStats.TryGetPaceDelta(
                         paceFloor, TimerModule.Splits[TimerModule.Splits.Count - 1].TotalSeconds,
@@ -897,14 +904,13 @@ namespace BoneroomsSpeedrunMod
                         : paceDelta > 0d ? _timerSplitBehindStyle
                         : _timerSplitStyle;
                 }
-
-                GUI.Label(new Rect(x, y, innerWidth, paceRow), paceText, paceStyle);
-                y += paceRow;
             }
 
-            for (int i = firstSplit; i < TimerModule.Splits.Count; i++)
+            string[] splitTexts = new string[splitRows];
+            GUIStyle[] splitStyles = new GUIStyle[splitRows];
+            for (int i = 0; i < splitRows; i++)
             {
-                TimerModule.Split split = TimerModule.Splits[i];
+                TimerModule.Split split = TimerModule.Splits[firstSplit + i];
                 string line = "Floor " + split.Floor + "   " +
                     TimerModule.Format(split.FloorSeconds);
                 if (split.Skipped)
@@ -926,14 +932,15 @@ namespace BoneroomsSpeedrunMod
                     line += "   " + TimerModule.FormatDelta(split.DeltaSeconds);
                 }
 
-                GUIStyle style = split.IsGold ? _timerSplitGoldStyle
+                splitTexts[i] = line;
+                splitStyles[i] = split.IsGold ? _timerSplitGoldStyle
                     : split.HasDelta && split.DeltaSeconds < 0d ? _timerSplitAheadStyle
                     : split.HasDelta && split.DeltaSeconds > 0d ? _timerSplitBehindStyle
                     : _timerSplitStyle;
-                GUI.Label(new Rect(x, y, innerWidth, splitRow), line, style);
-                y += splitRow;
             }
 
+            string stampText = null;
+            GUIStyle stampStyle = PracticeModule.LegitOff ? _timerStampOffStyle : _timerStampStyle;
             if (showStamp)
             {
                 string stamp = "v" + PluginInfo.Version + " | " + PresetName() +
@@ -944,11 +951,83 @@ namespace BoneroomsSpeedrunMod
                     stamp += " | FPS " + _fpsText;
                 }
 
-                string message = PracticeModule.Message;
-                GUI.Label(
-                    new Rect(x, y, innerWidth, stampRow),
-                    message ?? stamp,
-                    PracticeModule.LegitOff ? _timerSplitBehindStyle : _timerStampStyle);
+                stampText = PracticeModule.Message ?? stamp;
+            }
+
+            // Panel width from the longest measured line plus side padding,
+            // at least the classic base width, capped to the screen.
+            float sidePad = 10f * scale;
+            float longest = MeasureLine(totalText, _timerTotalStyle);
+            longest = Math.Max(longest, MeasureLine(floorText, _timerFloorStyle));
+            if (paceText != null)
+            {
+                longest = Math.Max(longest, MeasureLine(paceText, paceStyle));
+            }
+
+            for (int i = 0; i < splitRows; i++)
+            {
+                longest = Math.Max(longest, MeasureLine(splitTexts[i], splitStyles[i]));
+            }
+
+            float stampMeasured = stampText != null ? MeasureLine(stampText, stampStyle) : 0f;
+            longest = Math.Max(longest, stampMeasured);
+
+            float maxWidth = Math.Max(120f, Screen.width - 20f);
+            float width = Math.Min(maxWidth, Math.Max(260f * scale, longest + sidePad * 2f));
+            float innerWidth = width - sidePad * 2f;
+
+            // Only when the screen cap cuts the stamp short does it wrap,
+            // and the row grows to the wrapped height.
+            float stampRow = 0f;
+            if (stampText != null)
+            {
+                stampStyle.wordWrap = stampMeasured > innerWidth;
+                _measureContent.text = stampText;
+                stampRow = Math.Max(16f * scale, stampStyle.CalcHeight(_measureContent, innerWidth));
+            }
+
+            float topPad = 6f * scale;
+            float totalRow = 26f * scale;
+            float floorRow = 22f * scale;
+            float paceRow = showPace ? 18f * scale : 0f;
+            float splitRow = 18f * scale;
+            float bottomPad = 8f * scale;
+            float height = topPad + totalRow + floorRow + paceRow + splitRows * splitRow + stampRow + bottomPad;
+
+            int corner = Mathf.Clamp(ModConfig.TimerCorner.Value, 0, 3);
+            float rectX = corner == 1 || corner == 3 ? 10f : Screen.width - width - 10f;
+            float rectY = corner >= 2 ? Screen.height - height - 10f : 10f;
+            rectX = Mathf.Clamp(rectX, 10f, Math.Max(10f, Screen.width - width - 10f));
+            rectY = Mathf.Clamp(rectY, 10f, Math.Max(10f, Screen.height - height - 10f));
+            Rect rect = new Rect(rectX, rectY, width, height);
+
+            Color previousColor = GUI.color;
+            GUI.color = new Color(1f, 1f, 1f, Mathf.Clamp(ModConfig.TimerOpacity.Value, 0.20f, 1f) / 0.65f);
+            GUI.DrawTexture(rect, _overlayTexture);
+            GUI.color = previousColor;
+
+            float x = rect.x + sidePad;
+            float y = rect.y + topPad;
+            GUI.Label(new Rect(x, y, innerWidth, totalRow), totalText, _timerTotalStyle);
+            y += totalRow;
+            GUI.Label(new Rect(x, y, innerWidth, floorRow), floorText, _timerFloorStyle);
+            y += floorRow;
+
+            if (paceText != null)
+            {
+                GUI.Label(new Rect(x, y, innerWidth, paceRow), paceText, paceStyle);
+                y += paceRow;
+            }
+
+            for (int i = 0; i < splitRows; i++)
+            {
+                GUI.Label(new Rect(x, y, innerWidth, splitRow), splitTexts[i], splitStyles[i]);
+                y += splitRow;
+            }
+
+            if (stampText != null)
+            {
+                GUI.Label(new Rect(x, y, innerWidth, stampRow), stampText, stampStyle);
             }
         }
 
@@ -1161,6 +1240,24 @@ namespace BoneroomsSpeedrunMod
             _timerStampStyle.fontSize = 11;
             _timerStampStyle.fontStyle = FontStyle.Bold;
             _timerStampStyle.normal.textColor = MutedColor;
+
+            // Red stamp keeps the stamp font size. Drawing it with the split style
+            // (13 px instead of 11 px) made the LEGIT: OFF stamp wider than the panel.
+            _timerStampOffStyle = new GUIStyle(_timerStampStyle);
+            _timerStampOffStyle.normal.textColor = AccentColor;
+
+            // Overlay lines never wrap on their own and never clip: the panel is
+            // sized from measured text, overflow is only a safety net.
+            foreach (GUIStyle style in new[]
+            {
+                _timerTotalStyle, _timerFloorStyle, _timerSplitStyle,
+                _timerSplitAheadStyle, _timerSplitBehindStyle, _timerSplitGoldStyle,
+                _timerStampStyle, _timerStampOffStyle,
+            })
+            {
+                style.wordWrap = false;
+                style.clipping = TextClipping.Overflow;
+            }
 
             _splitAheadStyle = new GUIStyle(_labelStyle);
             _splitAheadStyle.normal.textColor = LegitColor;

@@ -3,7 +3,7 @@
 [![License](https://img.shields.io/github/license/n3vzery/BoneroomsSpeedrunMod?style=flat)](LICENSE)
 ![Unity 6.2](https://img.shields.io/badge/Unity-6.2-black?style=flat)
 
-A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.5.0: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a Practice mode with floor skip, give fuses, god mode and infinite sprint. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below.
+A speedrun-legal mod for The Bonerooms (Unity 6.2, Mono, URP), currently at version 0.6.0: Potato Mode graphics options, a double speedrun timer with floor splits, personal best deltas and run history, plus a Practice mode with floor skip, give fuses, god mode, infinite sprint, fly, noclip and no monsters. Graphics and timer never touch gameplay; Practice is the one exception and it latches LEGIT: OFF, see below.
 
 ## Install
 
@@ -27,7 +27,7 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 
 ### Release zip (offline)
 
-1. Download `BoneroomsSpeedrunMod-v0.5.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
+1. Download `BoneroomsSpeedrunMod-v0.6.0.zip` from the [Releases](https://github.com/n3vzery/BoneroomsSpeedrunMod/releases) page.
 2. Extract it anywhere, for example your Desktop. It contains the mod DLL and BepInEx 5.4.23.6, so no download is needed during install.
 3. Run `install.ps1`. If Windows blocks the script, open PowerShell in that folder and run:
 
@@ -69,10 +69,12 @@ Launch the game and press Insert. The mod menu opens with the FPS counter and a 
 - Practice Give Fuses button, host only: sets the fuse count to 999, enough for the whole game. The Practice tab shows the current count. A client gets a host only message and nothing happens.
 - Practice God Mode toggle: blocks your death at the game kill funnel, so entities, hazards and the elevator cannot kill you. Full effect as host or solo. As a client it only stops your local death while the host still registers it, so do not rely on it in someone else lobby. Fall damage in this game is a status effect, not death, and is not blocked.
 - Practice Infinite Sprint toggle: pins your stamina to full, the same thing the game host infinite stamina option does. Local player only, works as host or client. God Mode and Infinite Sprint start off every launch, are never saved on, and turning them off does not restore LEGIT.
+- Practice No Monsters toggle, host only: enemy spawn is turned off, existing monsters and the ghost are removed, and nothing respawns while it stays on. A client gets a host only message and nothing happens. Turning it off resumes normal spawns. Starts off every launch and is never saved on.
+- Practice Fly toggle (F11) and Noclip toggle (F12), configurable in the BepInEx config Practice section, hotkeys work while the menu is closed. WASD moves along your look direction including pitch, Space goes up, Ctrl or C goes down, Shift boosts speed x2.5. Fly Speed slider in the Practice tab, 2 to 30 m/s, default 8. Noclip implies fly movement and passes through walls and floors; turning fly off while noclip is on keeps noclip flight. Fly out of geometry before turning noclip off: restoring the collider inside a wall can leave you stuck, floor skip recovers you. Turning both off mid-air restores gravity and collider exactly and you fall normally. Local player only; as a client, network sync may rubber-band you back, so fly and noclip are reliable as host or solo. Both toggles start off every launch and are never saved on.
 
 ## Practice mode and LEGIT: OFF
 
-Skip Floor, Jump to Floor and Give Fuses live in the Practice tab and work only for the host, because the game floor transition and the fuse count are server only. God Mode and Infinite Sprint are local player toggles in the same tab. Using any practice tool latches LEGIT: OFF in the menu header and the timer stamp, in red, until the game restarts. Reset Timer does not clear it, and a new session in the same game process stays LEGIT: OFF.
+Skip Floor, Jump to Floor, Give Fuses and No Monsters live in the Practice tab and work only for the host, because the game floor transition, the fuse count and enemy spawning are server only. God Mode, Infinite Sprint, Fly and Noclip are local player toggles, and No Monsters is a host only toggle in the same tab. Using any practice tool latches LEGIT: OFF in the menu header and the timer stamp, in red, until the game restarts. Reset Timer does not clear it, and a new session in the same game process stays LEGIT: OFF.
 
 A practice session never updates the PB, best segments, counters or history. The skipped floor split is marked skipped and practice with no delta and no gold, the total timer keeps running for pacing, and the next floor timer starts when its doors open. Copy Result says LEGIT: OFF (practice) for such a session.
 

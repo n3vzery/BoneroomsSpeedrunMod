@@ -1,12 +1,16 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 namespace BoneroomsSpeedrunMod
 {
     /// <summary>
-    /// Practice tools: floor skip and jump (host only), give fuses (host only), god mode, infinite sprint. Uses the game's own floor transition
+    /// Practice tools: floor skip and jump (host only), give fuses (host only), god mode,
+    /// infinite sprint, fly, noclip and no monsters. Uses the game's own floor transition
     /// (decompiled Assembly-CSharp, verified 2026-12-15):
     /// - scrGameControllerEscape.startFloorChange(bool) is public and server only. It starts the
     ///   CleanupFloor coroutine: unprotected network objects despawn, currentFloor increments,
@@ -37,9 +41,36 @@ namespace BoneroomsSpeedrunMod
         private static float _messageUntil;
         private static bool _godMode;
         private static bool _infiniteSprint;
+        private static bool _fly;
+        private static bool _noclip;
+        private static bool _noMonsters;
+        private static float _nextMonsterSweepAt;
+        private static int? _cachedFuses;
+        private static float _fusesCacheAt = -10f;
+        private static bool _flightDiagLogged;
+        // Reflection caches. AccessTools.TypeByName scans every loaded assembly, so
+        // calling it from OnGUI (several events per frame) or from Tick/FixedUpdate
+        // tanked FPS in the Practice tab. Every lookup below resolves once and is
+        // then a dictionary hit.
+        private static readonly Dictionary<string, Type> TypeCache =
+            new Dictionary<string, Type>();
+        private static readonly Dictionary<string, FieldInfo> FieldCache =
+            new Dictionary<string, FieldInfo>();
+        private static readonly Dictionary<string, PropertyInfo> PropertyCache =
+            new Dictionary<string, PropertyInfo>();
+        private static readonly Dictionary<string, MethodInfo> MethodCache =
+            new Dictionary<string, MethodInfo>();
+        private static readonly Dictionary<string, float> WarnAt =
+            new Dictionary<string, float>();
         private static object _localPlayer;
         private static FieldInfo _staminaField;
         private static FieldInfo _maxStaminaField;
+        // Flight state saved from the exact player instance it was applied to, so toggle
+        // off restores that instance and a respawned player gets its own originals saved.
+        private static object _flightAppliedTo;
+        private static bool _savedColliderTrigger;
+        private static float _savedGravityModifier;
+        private static bool _savedUseGravity;
 
         /// <summary>
         /// Latched by any practice skip or jump. Never cleared in this process: a skipped session
@@ -56,6 +87,15 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Practice infinite sprint. Default off every launch, never persisted on.</summary>
         internal static bool InfiniteSprint => _infiniteSprint;
 
+        /// <summary>Practice fly. Default off every launch, never persisted on.</summary>
+        internal static bool Fly => _fly;
+
+        /// <summary>Practice noclip, implies fly movement. Default off, never persisted on.</summary>
+        internal static bool Noclip => _noclip;
+
+        /// <summary>Practice no monsters, host only. Default off, never persisted on.</summary>
+        internal static bool NoMonsters => _noMonsters;
+
         /// <summary>Compact active practice flags for the overlay stamp, empty when none.</summary>
         internal static string ActiveFlags
         {
@@ -64,6 +104,9 @@ namespace BoneroomsSpeedrunMod
                 string flags = string.Empty;
                 if (_godMode) flags += " | GOD";
                 if (_infiniteSprint) flags += " | INF SPRINT";
+                if (_fly) flags += " | FLY";
+                if (_noclip) flags += " | NOCLIP";
+                if (_noMonsters) flags += " | NOMOB";
                 return flags;
             }
         }
@@ -100,6 +143,438 @@ namespace BoneroomsSpeedrunMod
             }
         }
 
+        internal static void ToggleFly() => SetFly(!_fly);
+
+        internal static void ToggleNoclip() => SetNoclip(!_noclip);
+
+        /// <summary>
+        /// Practice fly. Movement is applied in a scrPlayer.FixedUpdate postfix, because
+        /// the game FixedUpdate writes rigidBody.linearVelocity from adjustedMoveSpeed and
+        /// fallSpeed every physics step. Gravity in this game is only the fallSpeed
+        /// integration (fallSpeed += gravity * gravityModifier), so pinning fallSpeed to 0
+        /// and gravityModifier to 0 plus a direct velocity override is full flight.
+        /// Turning fly off while noclip is on keeps noclip flight, the toggles are
+        /// independent and noclip implies fly movement.
+        /// </summary>
+        internal static void SetFly(bool on)
+        {
+            if (on == _fly) return;
+            if (on && EnsureLocalPlayer() == null)
+            {
+                // Nothing to fly with, so nothing happened and LEGIT stays as it was.
+                SetMessage("Practice fly: no active session.");
+                return;
+            }
+            _fly = on;
+            if (on)
+            {
+                _legitOff = true;
+                _flightDiagLogged = false;
+                ApplyFlightState();
+                LogFlightDiagnostics("fly");
+                SetMessage("Practice fly ON. WASD look direction, Space up, Ctrl down, Shift boost. LEGIT: OFF.");
+                SpeedrunModPlugin.Log.LogInfo("Practice: fly on, LEGIT latched OFF.");
+            }
+            else
+            {
+                ApplyFlightState();
+                SetMessage(_noclip
+                    ? "Practice fly OFF, noclip flight stays on. LEGIT stays OFF."
+                    : "Practice fly OFF. LEGIT stays OFF until the game restarts.");
+            }
+        }
+
+        /// <summary>
+        /// Practice noclip: fly movement plus collider pass-through. The game movement
+        /// sphere casts only read the ground for grounding and step-up, they do not block
+        /// horizontal motion, so myCollider.isTrigger = true is enough to pass walls and
+        /// floors while the FixedUpdate postfix owns the velocity. The game itself sets
+        /// isTrigger true in a death path, so the collider tolerates it. Turning noclip
+        /// off inside a wall restores the collider there: physics may push the player out
+        /// or leave them stuck, fly out first or use floor skip to recover.
+        /// </summary>
+        internal static void SetNoclip(bool on)
+        {
+            if (on == _noclip) return;
+            if (on && EnsureLocalPlayer() == null)
+            {
+                SetMessage("Practice noclip: no active session.");
+                return;
+            }
+            _noclip = on;
+            if (on)
+            {
+                _legitOff = true;
+                _flightDiagLogged = false;
+                ApplyFlightState();
+                LogFlightDiagnostics("noclip");
+                SetMessage("Practice noclip ON. WASD look direction, Space up, Ctrl down, Shift boost. LEGIT: OFF.");
+                SpeedrunModPlugin.Log.LogInfo("Practice: noclip on, LEGIT latched OFF.");
+            }
+            else
+            {
+                ApplyFlightState();
+                SetMessage(_fly
+                    ? "Practice noclip OFF, fly stays on. LEGIT stays OFF."
+                    : "Practice noclip OFF. LEGIT stays OFF until the game restarts.");
+            }
+        }
+
+
+        private static Type CachedType(string name)
+        {
+            if (!TypeCache.TryGetValue(name, out Type type))
+            {
+                type = AccessTools.TypeByName(name);
+                TypeCache[name] = type;
+            }
+            return type;
+        }
+
+        private static FieldInfo CachedField(Type type, string name)
+        {
+            if (type == null) return null;
+            string key = type.FullName + ":" + name;
+            if (!FieldCache.TryGetValue(key, out FieldInfo field))
+            {
+                field = AccessTools.Field(type, name);
+                FieldCache[key] = field;
+            }
+            return field;
+        }
+
+        private static PropertyInfo CachedProperty(Type type, string name)
+        {
+            if (type == null) return null;
+            string key = type.FullName + ":" + name;
+            if (!PropertyCache.TryGetValue(key, out PropertyInfo property))
+            {
+                property = AccessTools.Property(type, name);
+                PropertyCache[key] = property;
+            }
+            return property;
+        }
+
+        private static MethodInfo CachedMethod(Type type, string name)
+        {
+            if (type == null) return null;
+            string key = type.FullName + ":" + name;
+            if (!MethodCache.TryGetValue(key, out MethodInfo method))
+            {
+                method = AccessTools.Method(type, name);
+                MethodCache[key] = method;
+            }
+            return method;
+        }
+
+        /// <summary>Same warning at most once per 5 seconds, never per frame spam.</summary>
+        private static void Warn(string key, string message)
+        {
+            float now = Time.unscaledTime;
+            if (WarnAt.TryGetValue(key, out float last) && now - last < 5f) return;
+            WarnAt[key] = now;
+            SpeedrunModPlugin.Log.LogWarning(message);
+        }
+
+
+        /// <summary>
+        /// One log line per fly/noclip activation proving what the movement postfix
+        /// will see: local player instance, rigidbody, collider and camera resolved
+        /// or null. Next BepInEx log shows exactly which link is missing if flight
+        /// does not move.
+        /// </summary>
+        private static void LogFlightDiagnostics(string tool)
+        {
+            try
+            {
+                object player = EnsureLocalPlayer();
+                if (player == null)
+                {
+                    SpeedrunModPlugin.Log.LogWarning(
+                        "Practice: " + tool + " on but local player is null.");
+                    return;
+                }
+                Type type = player.GetType();
+                object body = CachedField(type, "rigidBody")?.GetValue(player);
+                object collider = CachedField(type, "myCollider")?.GetValue(player);
+                object camera = CachedField(type, "playerCamera")?.GetValue(player);
+                SpeedrunModPlugin.Log.LogInfo(
+                    "Practice: " + tool + " on, player=" + type.Name +
+                    " rigidBody=" + (body != null) +
+                    " collider=" + (collider != null) +
+                    " camera=" + (camera != null) +
+                    " speed=" + ModConfig.PracticeFlySpeed.Value.ToString("0.0") + ".");
+            }
+            catch (Exception ex)
+            {
+                Warn("flight-diag", "Practice: flight diagnostics failed: " + ex.Message);
+            }
+        }
+
+        private static object EnsureLocalPlayer()
+        {
+            if (_localPlayer == null
+                || (_localPlayer is UnityEngine.Object unityObject && unityObject == null))
+            {
+                _localPlayer = FindLocalPlayer();
+                _staminaField = null;
+                _maxStaminaField = null;
+            }
+            return _localPlayer;
+        }
+
+        /// <summary>
+        /// Apply or restore flight physics state on the current local player. Originals
+        /// are saved per player instance the first time flight touches it, so a respawn
+        /// mid-flight saves the new instance originals instead of restoring stale values
+        /// onto it. Safe to call every frame: it also re-asserts the trigger state if
+        /// game code flips the collider.
+        /// </summary>
+        private static void ApplyFlightState()
+        {
+            try
+            {
+                object player = EnsureLocalPlayer();
+                if (player == null) return;
+                Type type = player.GetType();
+                // Rigidbody and CapsuleCollider live in UnityEngine.PhysicsModule, which
+                // the mod does not reference, so both are handled by reflection like the
+                // network types.
+                object body = CachedField(type, "rigidBody")?.GetValue(player);
+                object collider = CachedField(type, "myCollider")?.GetValue(player);
+                FieldInfo gravityField = CachedField(type, "gravityModifier");
+                FieldInfo fallField = CachedField(type, "fallSpeed");
+
+                if (_fly || _noclip)
+                {
+                    if (!ReferenceEquals(_flightAppliedTo, player))
+                    {
+                        _flightAppliedTo = player;
+                        _savedColliderTrigger = collider != null
+                            && CachedProperty(collider.GetType(), "isTrigger")
+                                ?.GetValue(collider) is bool trigger && trigger;
+                        _savedGravityModifier =
+                            gravityField?.GetValue(player) is float gravity ? gravity : 1f;
+                        _savedUseGravity = body == null
+                            || !(CachedProperty(body.GetType(), "useGravity")
+                                ?.GetValue(body) is bool useGravity) || useGravity;
+                    }
+                    gravityField?.SetValue(player, 0f);
+                    fallField?.SetValue(player, 0f);
+                    if (body != null)
+                    {
+                        CachedProperty(body.GetType(), "useGravity")?.SetValue(body, false);
+                    }
+                    if (collider != null)
+                    {
+                        CachedProperty(collider.GetType(), "isTrigger")
+                            ?.SetValue(collider, _noclip || _savedColliderTrigger);
+                    }
+                }
+                else if (ReferenceEquals(_flightAppliedTo, player))
+                {
+                    gravityField?.SetValue(player, _savedGravityModifier);
+                    // Start the fall from zero so toggling off mid-air falls normally
+                    // instead of slamming down with a stale accumulated fallSpeed.
+                    fallField?.SetValue(player, 0f);
+                    if (body != null)
+                    {
+                        CachedProperty(body.GetType(), "useGravity")
+                            ?.SetValue(body, _savedUseGravity);
+                    }
+                    if (collider != null)
+                    {
+                        CachedProperty(collider.GetType(), "isTrigger")
+                            ?.SetValue(collider, _savedColliderTrigger);
+                    }
+                    _flightAppliedTo = null;
+                }
+            }
+            catch (Exception ex)
+            {
+                Warn("Practice: flight state failed: ", "Practice: flight state failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// scrPlayer.FixedUpdate postfix. The game has just written linearVelocity from
+        /// adjustedMoveSpeed (camera yaw only) and fallSpeed, so flight overwrites the
+        /// whole velocity with camera look direction including pitch. Only the local
+        /// player instance is touched. As a client the local rigidbody still moves, but
+        /// network transform sync may rubber-band it back, that is a documented limit.
+        /// </summary>
+        internal static void OnPlayerFixedUpdate(object player)
+        {
+            if (!_fly && !_noclip) return;
+            try
+            {
+                object local = EnsureLocalPlayer();
+                if (local == null || !ReferenceEquals(local, player)) return;
+                Type type = player.GetType();
+                object body = CachedField(type, "rigidBody")?.GetValue(player);
+                if (body == null) return;
+
+                Camera camera = CachedField(type, "playerCamera")?.GetValue(player) as Camera;
+                Transform view = camera != null ? camera.transform : ((Component)player).transform;
+
+                Vector2 move = Vector2.zero;
+                object gameControl = GetGameControl();
+                object moveInput = gameControl == null ? null
+                    : CachedField(gameControl.GetType(), "moveInput")?.GetValue(gameControl);
+                if (moveInput is Vector2 input) move = input;
+
+                Vector3 wish = view.forward * move.y + view.right * move.x;
+                Keyboard keyboard = Keyboard.current;
+                if (keyboard != null)
+                {
+                    if (keyboard.spaceKey.isPressed) wish += Vector3.up;
+                    if (keyboard.leftCtrlKey.isPressed || keyboard.cKey.isPressed) wish += Vector3.down;
+                }
+                if (wish.sqrMagnitude > 1f) wish.Normalize();
+
+                float speed = Mathf.Clamp(ModConfig.PracticeFlySpeed.Value, 2f, 30f);
+                if (keyboard != null && keyboard.leftShiftKey.isPressed) speed *= 2.5f;
+
+                Vector3 velocity = wish * speed;
+                if (!_flightDiagLogged)
+                {
+                    _flightDiagLogged = true;
+                    SpeedrunModPlugin.Log.LogInfo(
+                        "Practice: flight postfix running, moveInput=" + move +
+                        " wish=" + wish + " velocity=" + velocity + ".");
+                }
+                CachedProperty(body.GetType(), "linearVelocity")?.SetValue(body, velocity);
+                CachedField(type, "fallSpeed")?.SetValue(player, 0f);
+                CachedField(type, "adjustedMoveSpeed")?.SetValue(player, velocity);
+                CachedField(type, "isGrounded")?.SetValue(player, false);
+                // Fall status in this game triggers on landing with fallSpeed below -24
+                // in FixedUpdate. fallSpeed stays pinned at 0 while flying, so no fall
+                // status accumulates in flight. Toggling off high up falls normally.
+            }
+            catch (Exception ex)
+            {
+                Warn("Practice: flight movement failed: ", "Practice: flight movement failed: " + ex.Message);
+            }
+        }
+
+
+        internal static void ToggleNoMonsters() => SetNoMonsters(!_noMonsters);
+
+        /// <summary>
+        /// Practice no monsters, host only. Regular enemies spawn only from the
+        /// server Update timer in scrGameControllerEscape (enemySpawnTime countdown,
+        /// then instantiate into enemyList), dead enemies respawn by teleport/reset
+        /// from that same list, and the ghost entity spawns in DoSpawning at floor
+        /// generation. So while this is on the mod pins enemySpawnTime far out and
+        /// sweeps twice a second: every enemyList entry and the ghost entity get
+        /// their NetworkObject despawned and the list is cleared. The sweep covers
+        /// floor transitions, where DoSpawning would otherwise bring the ghost back.
+        /// Turning it off restores a normal spawn interval, no instant spawn.
+        /// </summary>
+        internal static void SetNoMonsters(bool on)
+        {
+            if (on == _noMonsters) return;
+            if (on)
+            {
+                object escape = GetEscapeScript();
+                if (escape == null)
+                {
+                    SetMessage("Practice no monsters: no active session.");
+                    return;
+                }
+                if (!IsServer())
+                {
+                    SetMessage("Practice no monsters: host only.");
+                    SpeedrunModPlugin.Log.LogInfo("Practice: no monsters refused, not the host.");
+                    return;
+                }
+                _noMonsters = true;
+                _legitOff = true;
+                _nextMonsterSweepAt = 0f;
+                SweepMonsters();
+                SetMessage("Practice no monsters ON. Spawn off, existing monsters removed. LEGIT: OFF.");
+                SpeedrunModPlugin.Log.LogInfo("Practice: no monsters on, LEGIT latched OFF.");
+            }
+            else
+            {
+                _noMonsters = false;
+                try
+                {
+                    object escape = GetEscapeScript();
+                    // 1800 is the game minimum spawn interval in its frame units,
+                    // so spawns resume on the normal cadence, not instantly.
+                    if (escape != null)
+                    {
+                        CachedField(escape.GetType(), "enemySpawnTime")?.SetValue(escape, 1800f);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Warn("nomob-off", "Practice: no monsters off failed: " + ex.Message);
+                }
+                SetMessage("Practice no monsters OFF. Spawns resume. LEGIT stays OFF.");
+                SpeedrunModPlugin.Log.LogInfo("Practice: no monsters off, spawns resume.");
+            }
+        }
+
+        private static void SweepMonsters()
+        {
+            try
+            {
+                object escape = GetEscapeScript();
+                if (escape == null || !IsServer()) return;
+                Type type = escape.GetType();
+                CachedField(type, "enemySpawnTime")?.SetValue(escape, 360000f);
+
+                int removed = 0;
+                if (CachedField(type, "enemyList")?.GetValue(escape) is IList enemies)
+                {
+                    // Copy first: despawning can mutate the list under us.
+                    var copy = new List<object>();
+                    foreach (object enemy in enemies) copy.Add(enemy);
+                    foreach (object enemy in copy)
+                    {
+                        if (DespawnNetworkObject(enemy)) removed++;
+                    }
+                    enemies.Clear();
+                }
+
+                object entity = CachedField(type, "entity")?.GetValue(escape);
+                if (entity != null && !(entity is UnityEngine.Object uo && uo == null))
+                {
+                    if (DespawnNetworkObject(entity)) removed++;
+                    CachedField(type, "entity")?.SetValue(escape, null);
+                }
+
+                if (removed > 0)
+                {
+                    SpeedrunModPlugin.Log.LogInfo(
+                        "Practice: no monsters removed " + removed + " monster(s).");
+                }
+            }
+            catch (Exception ex)
+            {
+                Warn("nomob-sweep", "Practice: no monsters sweep failed: " + ex.Message);
+            }
+        }
+
+        private static bool DespawnNetworkObject(object component)
+        {
+            if (component == null) return false;
+            if (component is UnityEngine.Object unityObject && unityObject == null) return false;
+            GameObject go = (component as Component)?.gameObject;
+            if (go == null) return false;
+            Type networkObjectType = CachedType("Unity.Netcode.NetworkObject");
+            if (networkObjectType == null) return false;
+            object networkObject = go.GetComponent(networkObjectType);
+            if (networkObject == null) return false;
+            MethodInfo despawn = CachedMethod(networkObjectType, "Despawn");
+            if (despawn == null) return false;
+            // Despawn(bool destroy = true) in Netcode; pass true explicitly.
+            despawn.Invoke(networkObject, new object[] { true });
+            return true;
+        }
+
         /// <summary>
         /// Give fuses for the whole game. Host only: scrGameControllerEscape.fuses is a
         /// server-write NetworkVariable and scrFuseBox.TryPlaceFuseServerRpc decrements it
@@ -121,14 +596,16 @@ namespace BoneroomsSpeedrunMod
             }
             try
             {
-                object fuses = AccessTools.Field(escape.GetType(), "fuses")?.GetValue(escape);
-                PropertyInfo value = fuses == null ? null : AccessTools.Property(fuses.GetType(), "Value");
+                object fuses = CachedField(escape.GetType(), "fuses")?.GetValue(escape);
+                PropertyInfo value = fuses == null ? null : CachedProperty(fuses.GetType(), "Value");
                 if (value == null)
                 {
                     SetMessage("Practice fuses failed, see the BepInEx log.");
                     return;
                 }
                 value.SetValue(fuses, 999);
+                _cachedFuses = 999;
+                _fusesCacheAt = Time.unscaledTime;
                 _legitOff = true;
                 SetMessage("Practice: fuses set to 999. LEGIT: OFF until the game restarts.");
                 SpeedrunModPlugin.Log.LogInfo("Practice: fuses set to 999, LEGIT latched OFF.");
@@ -143,17 +620,25 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Current fuse count for the Practice tab, null outside a session.</summary>
         internal static int? CurrentFuses()
         {
+            // Drawn from OnGUI several times per frame: refresh at most 4x per second.
+            if (Time.unscaledTime - _fusesCacheAt < 0.25f)
+            {
+                return _cachedFuses;
+            }
+            _fusesCacheAt = Time.unscaledTime;
             try
             {
                 object escape = GetEscapeScript();
                 object fuses = escape == null ? null
-                    : AccessTools.Field(escape.GetType(), "fuses")?.GetValue(escape);
+                    : CachedField(escape.GetType(), "fuses")?.GetValue(escape);
                 object value = fuses == null ? null
-                    : AccessTools.Property(fuses.GetType(), "Value")?.GetValue(fuses);
-                return value is int count ? count : (int?)null;
+                    : CachedProperty(fuses.GetType(), "Value")?.GetValue(fuses);
+                _cachedFuses = value is int count ? count : (int?)null;
+                return _cachedFuses;
             }
             catch
             {
+                _cachedFuses = null;
                 return null;
             }
         }
@@ -183,11 +668,11 @@ namespace BoneroomsSpeedrunMod
         {
             try
             {
-                Type type = AccessTools.TypeByName("Unity.Netcode.NetworkManager");
+                Type type = CachedType("Unity.Netcode.NetworkManager");
                 object singleton = type == null ? null
-                    : AccessTools.Property(type, "Singleton")?.GetValue(null);
+                    : CachedProperty(type, "Singleton")?.GetValue(null);
                 object id = singleton == null ? null
-                    : AccessTools.Property(singleton.GetType(), "LocalClientId")?.GetValue(singleton);
+                    : CachedProperty(singleton.GetType(), "LocalClientId")?.GetValue(singleton);
                 return id is ulong value ? value : (ulong?)null;
             }
             catch
@@ -213,8 +698,8 @@ namespace BoneroomsSpeedrunMod
                 if (_localPlayer == null) return;
                 if (_staminaField == null)
                 {
-                    _staminaField = AccessTools.Field(_localPlayer.GetType(), "stamina");
-                    _maxStaminaField = AccessTools.Field(_localPlayer.GetType(), "maxStamina");
+                    _staminaField = CachedField(_localPlayer.GetType(), "stamina");
+                    _maxStaminaField = CachedField(_localPlayer.GetType(), "maxStamina");
                 }
                 if (_staminaField == null) return;
                 float max = _maxStaminaField?.GetValue(_localPlayer) is float value ? value : 100f;
@@ -223,7 +708,7 @@ namespace BoneroomsSpeedrunMod
             catch (Exception ex)
             {
                 _localPlayer = null;
-                SpeedrunModPlugin.Log.LogWarning("Practice: stamina pin failed: " + ex.Message);
+                Warn("Practice: stamina pin failed: ", "Practice: stamina pin failed: " + ex.Message);
             }
         }
 
@@ -231,8 +716,8 @@ namespace BoneroomsSpeedrunMod
         {
             object gameControl = GetGameControl();
             if (gameControl == null) return null;
-            object localId = AccessTools.Field(gameControl.GetType(), "localPlayerID")?.GetValue(gameControl);
-            object players = AccessTools.Field(gameControl.GetType(), "gamePlayers")?.GetValue(gameControl);
+            object localId = CachedField(gameControl.GetType(), "localPlayerID")?.GetValue(gameControl);
+            object players = CachedField(gameControl.GetType(), "gamePlayers")?.GetValue(gameControl);
             if (!(localId is int index) || !(players is System.Collections.IList list)
                 || index < 0 || index >= list.Count)
             {
@@ -240,8 +725,8 @@ namespace BoneroomsSpeedrunMod
             }
             object player = list[index];
             object playerObject = player == null ? null
-                : AccessTools.Field(player.GetType(), "playerObject")?.GetValue(player);
-            Type playerType = AccessTools.TypeByName("scrPlayer");
+                : CachedField(player.GetType(), "playerObject")?.GetValue(player);
+            Type playerType = CachedType("scrPlayer");
             if (playerObject is GameObject gameObject && playerType != null)
             {
                 return gameObject.GetComponent(playerType);
@@ -314,10 +799,23 @@ namespace BoneroomsSpeedrunMod
                 PinStamina();
             }
 
+            if (_noMonsters && Time.unscaledTime >= _nextMonsterSweepAt)
+            {
+                _nextMonsterSweepAt = Time.unscaledTime + 0.5f;
+                SweepMonsters();
+            }
+
+            if (_fly || _noclip)
+            {
+                // Re-assert every frame so a respawned player instance gets flight
+                // applied with its own saved originals.
+                ApplyFlightState();
+            }
+
             if (_busy && Time.unscaledTime - _busySince > BusyTimeoutSeconds)
             {
                 _busy = false;
-                SpeedrunModPlugin.Log.LogWarning("Practice: skip busy flag timed out, cleared.");
+                Warn("skip-busy", "Practice: skip busy flag timed out, cleared.");
             }
 
             if (!_pending || Time.unscaledTime < _pendingAt)
@@ -342,26 +840,26 @@ namespace BoneroomsSpeedrunMod
             // so the revive and dots logic after generation sees the teleported player inside.
             try
             {
-                object elevator = AccessTools.Field(escape.GetType(), "elevatorScript")?.GetValue(escape);
+                object elevator = CachedField(escape.GetType(), "elevatorScript")?.GetValue(escape);
                 if (elevator != null)
                 {
-                    object inside = AccessTools.Method(elevator.GetType(), "GetPlayersInside")
+                    object inside = CachedMethod(elevator.GetType(), "GetPlayersInside")
                         ?.Invoke(elevator, null);
                     if (inside != null)
                     {
-                        AccessTools.Field(escape.GetType(), "playersInElevator")?.SetValue(escape, inside);
+                        CachedField(escape.GetType(), "playersInElevator")?.SetValue(escape, inside);
                     }
                 }
             }
             catch (Exception ex)
             {
-                SpeedrunModPlugin.Log.LogWarning("Practice: playersInElevator refresh failed: " + ex.Message);
+                Warn("Practice: playersInElevator refresh failed: ", "Practice: playersInElevator refresh failed: " + ex.Message);
             }
 
             if (targetFloor > 0)
             {
                 int before = Math.Max(0, targetFloor - 1);
-                AccessTools.Field(escape.GetType(), "currentFloor")?.SetValue(escape, before);
+                CachedField(escape.GetType(), "currentFloor")?.SetValue(escape, before);
                 SetDebugFloorField(before);
             }
 
@@ -371,7 +869,7 @@ namespace BoneroomsSpeedrunMod
             TimerModule.OnPracticeSkip();
             try
             {
-                MethodInfo start = AccessTools.Method(escape.GetType(), "startFloorChange");
+                MethodInfo start = CachedMethod(escape.GetType(), "startFloorChange");
                 start?.Invoke(escape, new object[] { false });
             }
             catch (Exception ex)
@@ -403,8 +901,8 @@ namespace BoneroomsSpeedrunMod
 
         private static object GetGameControl()
         {
-            Type type = AccessTools.TypeByName("scrGameControl");
-            return type == null ? null : AccessTools.Field(type, "Instance")?.GetValue(null);
+            Type type = CachedType("scrGameControl");
+            return type == null ? null : CachedField(type, "Instance")?.GetValue(null);
         }
 
         private static object GetEscapeScript()
@@ -415,28 +913,28 @@ namespace BoneroomsSpeedrunMod
                 return null;
             }
 
-            return AccessTools.Field(gameControl.GetType(), "gameEscapeScript")?.GetValue(gameControl);
+            return CachedField(gameControl.GetType(), "gameEscapeScript")?.GetValue(gameControl);
         }
 
         private static bool IsServer()
         {
             try
             {
-                Type networkManagerType = AccessTools.TypeByName("Unity.Netcode.NetworkManager");
+                Type networkManagerType = CachedType("Unity.Netcode.NetworkManager");
                 object singleton = networkManagerType == null
                     ? null
-                    : AccessTools.Property(networkManagerType, "Singleton")?.GetValue(null);
+                    : CachedProperty(networkManagerType, "Singleton")?.GetValue(null);
                 if (singleton == null)
                 {
                     return false;
                 }
 
-                object isServer = AccessTools.Property(singleton.GetType(), "IsServer")?.GetValue(singleton);
+                object isServer = CachedProperty(singleton.GetType(), "IsServer")?.GetValue(singleton);
                 return isServer is bool value && value;
             }
             catch (Exception ex)
             {
-                SpeedrunModPlugin.Log.LogWarning("Practice: host check failed: " + ex.Message);
+                Warn("Practice: host check failed: ", "Practice: host check failed: " + ex.Message);
                 return false;
             }
         }
@@ -445,7 +943,7 @@ namespace BoneroomsSpeedrunMod
         {
             try
             {
-                object state = AccessTools.Field(escape.GetType(), "sessionState")?.GetValue(escape);
+                object state = CachedField(escape.GetType(), "sessionState")?.GetValue(escape);
                 return state?.ToString();
             }
             catch
@@ -458,11 +956,11 @@ namespace BoneroomsSpeedrunMod
         {
             try
             {
-                AccessTools.Method(target.GetType(), methodName)?.Invoke(target, null);
+                CachedMethod(target.GetType(), methodName)?.Invoke(target, null);
             }
             catch (Exception ex)
             {
-                SpeedrunModPlugin.Log.LogWarning("Practice: " + methodName + " failed: " + ex.Message);
+                Warn("invoke-" + methodName, "Practice: " + methodName + " failed: " + ex.Message);
             }
         }
 
@@ -477,19 +975,19 @@ namespace BoneroomsSpeedrunMod
                 object gameControl = GetGameControl();
                 object systemMenu = gameControl == null
                     ? null
-                    : AccessTools.Field(gameControl.GetType(), "systemMenu")?.GetValue(gameControl);
+                    : CachedField(gameControl.GetType(), "systemMenu")?.GetValue(gameControl);
                 object field = systemMenu == null
                     ? null
-                    : AccessTools.Field(systemMenu.GetType(), "hostSetFloor")?.GetValue(systemMenu);
+                    : CachedField(systemMenu.GetType(), "hostSetFloor")?.GetValue(systemMenu);
                 if (field != null)
                 {
-                    AccessTools.Property(field.GetType(), "text")
+                    CachedProperty(field.GetType(), "text")
                         ?.SetValue(field, value.ToString(System.Globalization.CultureInfo.InvariantCulture));
                 }
             }
             catch (Exception ex)
             {
-                SpeedrunModPlugin.Log.LogWarning("Practice: hostSetFloor write failed: " + ex.Message);
+                Warn("Practice: hostSetFloor write failed: ", "Practice: hostSetFloor write failed: " + ex.Message);
             }
         }
     }

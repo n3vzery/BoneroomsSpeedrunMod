@@ -153,6 +153,14 @@ namespace BoneroomsSpeedrunMod
                 {
                     PracticeModule.SkipFloor();
                 }
+                else if (WasPressed(keyboard, ModConfig.PracticeFlyKey.Value))
+                {
+                    PracticeModule.ToggleFly();
+                }
+                else if (WasPressed(keyboard, ModConfig.PracticeNoclipKey.Value))
+                {
+                    PracticeModule.ToggleNoclip();
+                }
             }
 
             PracticeModule.Tick();
@@ -731,6 +739,57 @@ namespace BoneroomsSpeedrunMod
                 "Both toggles start off every launch and turning them off does not " +
                 "restore LEGIT.", _labelStyle);
 
+            GUILayout.Space(10f);
+            GUILayout.Label("FLY AND NOCLIP", _sectionStyle);
+            bool fly = GUILayout.Toggle(
+                PracticeModule.Fly, "  Fly (" + ModConfig.PracticeFlyKey.Value + ")", _toggleStyle);
+            if (fly != PracticeModule.Fly)
+            {
+                PracticeModule.SetFly(fly);
+            }
+            bool noclip = GUILayout.Toggle(
+                PracticeModule.Noclip,
+                "  Noclip (" + ModConfig.PracticeNoclipKey.Value + ")", _toggleStyle);
+            if (noclip != PracticeModule.Noclip)
+            {
+                PracticeModule.SetNoclip(noclip);
+            }
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Fly Speed", _labelStyle, GUILayout.Width(110f));
+            float flySpeed = GUILayout.HorizontalSlider(
+                Mathf.Clamp(ModConfig.PracticeFlySpeed.Value, 2f, 30f), 2f, 30f);
+            if (Mathf.Abs(flySpeed - ModConfig.PracticeFlySpeed.Value) > 0.01f)
+            {
+                ModConfig.PracticeFlySpeed.Value = flySpeed;
+                TouchConfig();
+            }
+            GUILayout.Label(
+                Mathf.Clamp(ModConfig.PracticeFlySpeed.Value, 2f, 30f).ToString("0.0"),
+                _valueStyle, GUILayout.Width(44f));
+            GUILayout.EndHorizontal();
+            GUILayout.Label(
+                "WASD moves along your look direction including pitch, Space up, " +
+                "Ctrl or C down, Shift boost x2.5. Noclip implies fly movement and " +
+                "passes through walls and floors; turning fly off while noclip is on " +
+                "keeps noclip flight. Fly out of geometry before turning noclip off, " +
+                "restoring the collider inside a wall can leave you stuck. Local " +
+                "player only; as a client, network sync may rubber-band you back. " +
+                "Both toggles start off every launch.", _labelStyle);
+
+            GUILayout.Space(10f);
+            GUILayout.Label("NO MONSTERS - HOST ONLY", _sectionStyle);
+            bool noMonsters = GUILayout.Toggle(
+                PracticeModule.NoMonsters, "  No Monsters", _toggleStyle);
+            if (noMonsters != PracticeModule.NoMonsters)
+            {
+                PracticeModule.SetNoMonsters(noMonsters);
+            }
+            GUILayout.Label(
+                "Host only: enemy spawn is turned off and existing monsters, " +
+                "including the ghost, are removed. A client gets a host only " +
+                "message and nothing happens. Turning it off resumes normal " +
+                "spawns. Starts off every launch.", _labelStyle);
+
             string message = PracticeModule.Message;
             if (message != null)
             {
@@ -778,8 +837,9 @@ namespace BoneroomsSpeedrunMod
 
             bool showStamp = ModConfig.TimerShowStamp.Value || PracticeModule.Message != null;
             bool showPace = ModConfig.TimerShowDelta.Value && RunStats.HasPb && !PracticeModule.LegitOff;
-            // Wider while practice flags ride in the stamp, so GOD and INF SPRINT fit.
-            float width = (PracticeModule.ActiveFlags.Length > 0 ? 350f : 260f) * scale;
+            // Wider while practice flags ride in the stamp, scaled by flag text length
+            // so GOD, INF SPRINT, FLY and NOCLIP all fit on one line.
+            float width = (260f + PracticeModule.ActiveFlags.Length * 7f) * scale;
             // Height from the actual line count with real padding, so the last split row
             // never sits on the panel edge or under the game HUD below it.
             float topPad = 6f * scale;

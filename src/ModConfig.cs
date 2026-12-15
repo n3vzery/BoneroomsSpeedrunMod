@@ -78,6 +78,15 @@ namespace BoneroomsSpeedrunMod
         /// <summary>Practice floor skip hotkey, host only. Using it latches LEGIT: OFF.</summary>
         internal static ConfigEntry<string> PracticeSkipKey { get; private set; }
 
+        /// <summary>Practice fly toggle hotkey. The toggle itself is never persisted on.</summary>
+        internal static ConfigEntry<string> PracticeFlyKey { get; private set; }
+
+        /// <summary>Practice noclip toggle hotkey. The toggle itself is never persisted on.</summary>
+        internal static ConfigEntry<string> PracticeNoclipKey { get; private set; }
+
+        /// <summary>Practice fly and noclip speed in metres per second, slider range 2 to 30.</summary>
+        internal static ConfigEntry<float> PracticeFlySpeed { get; private set; }
+
         /// <summary>Extra diagnostics in the BepInEx log.</summary>
         internal static ConfigEntry<bool> VerboseLogging { get; private set; }
 
@@ -268,6 +277,27 @@ namespace BoneroomsSpeedrunMod
                 "F9",
                 "Practice floor skip hotkey, host only. Empty disables it. " +
                 "Using it latches LEGIT: OFF until the game restarts.");
+
+            PracticeFlyKey = config.Bind(
+                "Practice",
+                "Fly Key",
+                "F11",
+                "Practice fly toggle hotkey. Empty disables it. " +
+                "Using it latches LEGIT: OFF until the game restarts. The toggle starts off every launch.");
+
+            PracticeNoclipKey = config.Bind(
+                "Practice",
+                "Noclip Key",
+                "F12",
+                "Practice noclip toggle hotkey. Empty disables it. " +
+                "Using it latches LEGIT: OFF until the game restarts. The toggle starts off every launch.");
+
+            PracticeFlySpeed = config.Bind(
+                "Practice",
+                "Fly Speed",
+                8f,
+                "Practice fly and noclip speed in metres per second. Slider range 2 to 30. " +
+                "Hold Shift while flying for a 2.5x boost.");
 
             VerboseLogging = config.Bind(
                 "General",

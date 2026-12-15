@@ -6,9 +6,11 @@ using HarmonyLib;
 namespace BoneroomsSpeedrunMod
 {
     /// <summary>
-    /// Harmony patches. Postfixes are observation only, plus one Practice prefix:
+    /// Harmony patches. Postfixes are observation only, plus Practice patches:
     /// - scrGameControl.KillPlayerClientRpc: god mode death block for the local player
     ///   only, active only while the Practice toggle is on (latches LEGIT: OFF).
+    /// - scrPlayer.FixedUpdate: fly and noclip velocity override for the local player
+    ///   only, active only while a Practice flight toggle is on (latches LEGIT: OFF).
     /// - scrGameControl.applyPrefsToGame: re-apply graphics settings after the game overwrites them.
     /// - scrElevator.openDoors: a generated floor starts, the floor timer starts.
     /// - scrPlayerHUD.startEscapeResults: "- FLOOR CLEARED -" appears, the floor split is saved.
@@ -37,6 +39,8 @@ namespace BoneroomsSpeedrunMod
                 nameof(ShowEscapeGameoverPostfix));
             PatchPrefix(failures, "scrGameControl", "KillPlayerClientRpc",
                 nameof(KillPlayerClientRpcPrefix));
+            PatchPostfix(failures, "scrPlayer", "FixedUpdate",
+                nameof(PlayerFixedUpdatePostfix));
 
             if (failures.Count > 0)
             {
@@ -137,6 +141,15 @@ namespace BoneroomsSpeedrunMod
         internal static bool KillPlayerClientRpcPrefix(ulong playerId)
         {
             return !PracticeModule.ShouldBlockDeath(playerId);
+        }
+
+        /// <summary>
+        /// Practice fly and noclip. Runs after the game movement step and overwrites
+        /// the local player velocity. No-op while both toggles are off.
+        /// </summary>
+        internal static void PlayerFixedUpdatePostfix(object __instance)
+        {
+            PracticeModule.OnPlayerFixedUpdate(__instance);
         }
 
         private static bool OwnsPatch(IReadOnlyCollection<Patch> patches)
